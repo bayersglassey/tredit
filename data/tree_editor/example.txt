@@ -1,0 +1,64 @@
+#
+## This is an example of a palette structure
+#
+
+{
+    filename: "example.pal"
+    keyframes: [
+        {}
+        {
+            frame_i: int(min=0)
+            transformations: [
+                {
+                    transform: {
+                        target: {
+                            r: int(min=0 max=255)
+                            g: int(min=0 max=255)
+                            b: int(min=0 max=255)
+                        }
+                        amount: {
+                            r: int(min=0 max=255)
+                            g: int(min=0 max=255)
+                            b: int(min=0 max=255)
+                        }
+                    }
+                    filter: {
+                        hue: locked [
+                            bool()
+                            bool()
+                            bool()
+                            bool()
+                            bool()
+                            bool()
+                            bool()
+                            bool()
+                            bool()
+                            bool()
+                            bool()
+                            bool()
+                            bool()
+                            bool()
+                            bool()
+                            bool()
+                        ]
+                        lum: locked [
+                            bool()
+                            bool()
+                            bool()
+                            bool()
+                        ]
+                        dir: locked [
+                            bool(default=true)
+                            bool(default=true)
+                            bool(default=true)
+                            bool(default=true)
+                        ]
+                    }
+                }
+            ]
+        }
+        {}
+        {}
+        {}
+    ]
+}
