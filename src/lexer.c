@@ -2,14 +2,28 @@
 #include <ctype.h>
 #include <string.h>
 #include <stdlib.h>
+#include <stdbool.h>
 
 #include "lexer.h"
+
+
+/* TODO: populate lexer's row, col fields */
+
+
+const char *lexer_token_type_names[LEXER_TOKEN_TYPES] = { LEXER_TOKEN_TYPE_NAMES };
 
 
 void lexer_init(struct lexer *lexer, const char *buf) {
     memset(lexer, 0, sizeof(*lexer));
     lexer->buf = buf;
     lexer->buf_len = strlen(buf);
+}
+
+
+bool lexer_done(struct lexer *lexer) {
+    return
+        lexer->token_type == LEXER_TOKEN_TYPE_EOF ||
+        lexer->token_type == LEXER_TOKEN_TYPE_ERROR;
 }
 
 
@@ -73,7 +87,7 @@ int lexer_next(struct lexer *lexer) {
         return 0;
     } else if (c == '-' || isdigit(c)) {
         /* parse an integer */
-        int is_neg = c == '-';
+        bool is_neg = c == '-';
         lexer->token_len++;
         while (lexer->token_i + lexer->token_len < lexer->buf_len) {
             char c = lexer->buf[lexer->token_i + lexer->token_len];

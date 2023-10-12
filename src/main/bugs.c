@@ -2,7 +2,7 @@
 
 #include <SDL2/SDL.h>
 
-#include "grid.h"
+#include "../grid.h"
 
 
 void print_help(FILE *file) {

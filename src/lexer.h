@@ -1,11 +1,14 @@
 #ifndef _LEXER_H_
 #define _LEXER_H_
 
+#include <stdbool.h>
+
 
 #define LEXER_SINGLE_CHARS "[]{}():="
 
 
 enum lexer_token_type {
+    LEXER_TOKEN_TYPE_NONE, /* when we haven't parsed anything yet */
     LEXER_TOKEN_TYPE_SINGLE_CHAR, /* see LEXER_SINGLE_CHARS */
     LEXER_TOKEN_TYPE_NAME, /* e.g. some_name_2 */
     LEXER_TOKEN_TYPE_INTEGER, /* e.g. 123 */
@@ -14,6 +17,11 @@ enum lexer_token_type {
     LEXER_TOKEN_TYPE_ERROR, /* when we encounter something unparseable */
     LEXER_TOKEN_TYPES
 };
+
+
+const char *lexer_token_type_names[LEXER_TOKEN_TYPES];
+#define LEXER_TOKEN_TYPE_NAMES \
+    "none", "single_char", "name", "integer", "string", "eof", "error"
 
 
 struct lexer {
@@ -29,6 +37,7 @@ struct lexer {
 
 
 void lexer_init(struct lexer *lexer, const char *buf);
+bool lexer_done(struct lexer *lexer);
 int lexer_next(struct lexer *lexer);
 
 
