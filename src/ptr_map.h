@@ -1,0 +1,22 @@
+#ifndef _PTR_MAP_H_
+#define _PTR_MAP_H_
+
+#include "ptr_array.h"
+
+
+struct ptr_map_entry {
+    const char *name;
+    void *value;
+};
+
+
+struct ptr_map {
+    struct ptr_array entries; /* struct ptr_map_entry */
+};
+
+
+void *ptr_map_get(struct ptr_map *map, const char *name);
+int ptr_map_set(struct ptr_map *map, const char *name, void *value);
+
+
+#endif

@@ -9,4 +9,7 @@ struct ptr_array {
 };
 
 
+int ptr_array_add(struct ptr_array *array, void *elem);
+
+
 #endif

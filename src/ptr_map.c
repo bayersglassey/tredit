@@ -1,0 +1,46 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "ptr_map.h"
+
+
+static struct ptr_map_entry *ptr_map_get_entry(struct ptr_map *map, const char *name) {
+    for (int i = 0; i < map->entries.len; i++) {
+        struct ptr_map_entry *entry = map->entries.elems[i];
+        if (!strcmp(entry->name, name)) return entry;
+    }
+    return NULL;
+}
+
+void *ptr_map_get(struct ptr_map *map, const char *name) {
+    struct ptr_map_entry *entry = ptr_map_get_entry(map, name);
+    return entry? entry->value: NULL;
+}
+
+int ptr_map_set(struct ptr_map *map, const char *name, void *value) {
+    {
+        /* look for existing entry */
+        struct ptr_map_entry *entry = ptr_map_get_entry(map, name);
+        if (entry) {
+            entry->value = value;
+            return 0;
+        }
+    }
+    struct ptr_map_entry *entry = malloc(sizeof(*entry));
+    if (!entry) {
+        perror(__func__);
+        fprintf(stderr, "Couldn't add entry with name \"%s\" to map %p\n",
+            name, map);
+        return 1;
+    }
+    entry->name = name;
+    entry->value = value;
+    if (ptr_array_add(&map->entries, entry)) {
+        free(entry);
+        fprintf(stderr, "Couldn't add entry with name \"%s\" to map %p\n",
+            name, map);
+        return 1;
+    }
+    return 0;
+}
