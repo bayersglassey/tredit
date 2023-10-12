@@ -7,9 +7,6 @@
 #include "lexer.h"
 
 
-/* TODO: populate lexer's row, col fields */
-
-
 const char *lexer_token_type_names[LEXER_TOKEN_TYPES] = { LEXER_TOKEN_TYPE_NAMES };
 
 
@@ -27,25 +24,45 @@ bool lexer_done(struct lexer *lexer) {
 }
 
 
+static void _lexer_check_char(struct lexer *lexer, char c) {
+    if (c == '\n') {
+        lexer->row++;
+        lexer->col = 0;
+    } else {
+        lexer->col++;
+    }
+}
+
+
 static void _lexer_eat_whitespace(struct lexer *lexer) {
-    while (1) {
-        if (lexer->token_i >= lexer->buf_len) return; /* EOF */
+    /* Modifies lexer's token_i to point at the next non-whitespace
+    character in lexer->buf.
+    NOTE: comments count as whitespace. */
+    int whitespace_i = lexer->token_i;
+    while (lexer->token_i < lexer->buf_len) {
         char c = lexer->buf[lexer->token_i];
         if (c == '#') {
             /* Eat a comment */
-            while (1) {
-                lexer->token_i++;
-                if (lexer->token_i >= lexer->buf_len) return; /* EOF */
+            lexer->token_i++;
+            while (lexer->token_i < lexer->buf_len) {
                 char c = lexer->buf[lexer->token_i];
-                if (c == '\n') break;
+                if (c == '\n') break; /* EOL */
+                lexer->token_i++;
             }
         } else if (isspace(c)) {
             /* Eat whitespace character */
             lexer->token_i++;
         } else {
             /* Found non-whitespace, stop eating */
-            return;
+            break;
         }
+    }
+
+    /* check chars in whitespace */
+    int whitespace_len = lexer->token_i - whitespace_i;
+    for (int i = 0; i < whitespace_len; i++) {
+        char c = lexer->buf[whitespace_i + i];
+        _lexer_check_char(lexer, c);
     }
 }
 
@@ -53,6 +70,12 @@ static void _lexer_eat_whitespace(struct lexer *lexer) {
 int lexer_next(struct lexer *lexer) {
     /* Modifies lexer's token_i, token_len, token_type to point at the
     next token in lexer->buf */
+
+    /* check chars in previous token */
+    for (int i = 0; i < lexer->token_len; i++) {
+        char c = lexer->buf[lexer->token_i + i];
+        _lexer_check_char(lexer, c);
+    }
 
     /* jump to the end of previous token */
     lexer->token_i += lexer->token_len;

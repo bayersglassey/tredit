@@ -28,7 +28,9 @@ static int parse(const char *buf) {
                 lexer->row + 1, lexer->col + 1);
             return 1;
         }
-        fprintf(stderr, "[%i] %s [%.*s]\n",
+        fprintf(stderr, "[row=%i col=%i pos=%i] %s [%.*s]\n",
+            lexer->row + 1,
+            lexer->col + 1,
             lexer->token_i,
             lexer_token_type_names[lexer->token_type],
             lexer->token_len,
