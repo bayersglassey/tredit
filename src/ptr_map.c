@@ -13,6 +13,14 @@ static struct ptr_map_entry *ptr_map_get_entry(struct ptr_map *map, const char *
     return NULL;
 }
 
+void ptr_map_cleanup(struct ptr_map *map) {
+    for (int i = 0; i < map->entries.len; i++) {
+        struct ptr_map_entry *entry = map->entries.elems[i];
+        free(entry);
+    }
+    ptr_array_cleanup(&map->entries);
+}
+
 void *ptr_map_get(struct ptr_map *map, const char *name) {
     struct ptr_map_entry *entry = ptr_map_get_entry(map, name);
     return entry? entry->value: NULL;

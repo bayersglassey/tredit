@@ -14,7 +14,9 @@ struct stringstore {
 };
 
 
+void stringstore_cleanup(struct stringstore *store);
 const char *stringstore_add(struct stringstore *store, char *data);
 const char *stringstore_add_copy(struct stringstore *store, const char *data);
+const char *stringstore_add_copy_len(struct stringstore *store, const char *data, size_t len);
 
 #endif

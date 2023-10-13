@@ -4,14 +4,7 @@
 #include <stdbool.h>
 
 #include "ptr_array.h"
-
-
-struct tredit_node_array;
-struct tredit_node_object;
-struct tredit_node_integer;
-struct tredit_node_boolean;
-struct tredit_node_string;
-struct tredit_field;
+#include "ptr_map.h"
 
 
 enum tredit_node_tag {
@@ -24,55 +17,27 @@ enum tredit_node_tag {
 };
 
 
-struct tredit_node_array {
-    struct ptr_array children; /* struct tredit_node */
-    int selected; /* index into children */
-    bool locked; /* if true, children cannot be added/removed/reordered */
-};
-
-
-struct tredit_node_object {
-    struct ptr_array fields; /* struct tredit_field */
-    int selected; /* index into fields */
-};
-
-
-struct tredit_node_integer {
-    int value;
+struct tredit_type {
+    int tag; /* enum tredit_node_tag */
     int min; /* if INT_MIN, no minimum value */
     int max; /* if INT_MAX, no maximum value */
-    bool wrap; /* if true, value wraps around from min to max and vice versa */
-    bool locked; /* if true, value cannot be changed */
-};
-
-
-struct tredit_node_boolean {
-    bool value;
-    bool locked; /* if true, value cannot be changed */
-};
-
-
-struct tredit_node_string {
-    char *value;
-    bool locked; /* if true, value cannot be changed */
+    bool wrap; /* if true, integer value wraps around from min to max and
+        vice versa */
+    bool locked; /* if true, value cannot be changed (for arrays, this means
+        children cannot be added/removed/reordered) */
 };
 
 
 struct tredit_node {
-    int tag; /* enum tredit_node_tag */
+    struct tredit_type *type; /* weakref */
     union {
-        struct tredit_node_array array;
-        struct tredit_node_object object;
-        struct tredit_node_integer integer;
-        struct tredit_node_boolean boolean;
-        struct tredit_node_string string;
-    } u;
-};
-
-
-struct tredit_field {
-    const char *name;
-    struct tredit_node child;
+        int i;
+        bool b;
+        char *s; /* owned */
+        struct ptr_map fields; /* struct tredit_node */
+        struct ptr_array children; /* struct tredit_node */
+    } value;
+    int selected; /* index into fields/children */
 };
 
 #endif

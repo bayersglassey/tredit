@@ -24,6 +24,14 @@ bool lexer_done(struct lexer *lexer) {
 }
 
 
+int lexer_info(FILE *file, struct lexer *lexer) {
+    return fprintf(file, "[row=%i col=%i pos=%i] ",
+        lexer->row + 1,
+        lexer->col + 1,
+        lexer->token_i);
+}
+
+
 static void _lexer_check_char(struct lexer *lexer, char c) {
     if (c == '\n') {
         lexer->row++;

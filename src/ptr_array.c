@@ -4,6 +4,11 @@
 #include "ptr_array.h"
 
 
+void ptr_array_cleanup(struct ptr_array *array) {
+    free(array->elems);
+}
+
+
 int ptr_array_resize(struct ptr_array *array, int new_size) {
     /* Resizes array's underlying storage to indicated size.
     Silently refuses to resize to less than array->len.
