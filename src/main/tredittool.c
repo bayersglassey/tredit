@@ -19,11 +19,12 @@ void print_help(FILE *file) {
         "   -vl  --verbose-lexer   Verbose lexer\n"
         "   -vp  --verbose-parser  Verbose parser\n"
         "   -v   --verbose         Verbose lexer & parser\n"
+        "   -pt  --print-types     Print all type definitions\n"
     );
 }
 
 
-static int parse(const char *buf, bool verbose_lexer, bool verbose_parser) {
+static int parse(const char *buf, bool verbose_lexer, bool verbose_parser, bool print_types) {
     struct lexer lexer = {0};
     struct ptr_map types = {0}; /* struct tredit_type */
     struct stringstore stringstore = {0};
@@ -38,6 +39,14 @@ static int parse(const char *buf, bool verbose_lexer, bool verbose_parser) {
     parser_init(&parser);
 
     int err = parser_parse(&parser);
+
+    if (print_types) for (int i = 0; i < types.entries.len; i++) {
+        const char *name = ptr_map_get_name_i(&types, i);
+        struct tredit_type *type = ptr_map_get_i(&types, i);
+        fprintf(stdout, "type %s ", name);
+        tredit_type_print(stdout, type, 0);
+        fputc('\n', stdout);
+    }
 
     for (int i = 0; i < types.entries.len; i++) {
         const char *name = ptr_map_get_name_i(&types, i);
@@ -54,6 +63,7 @@ static int parse(const char *buf, bool verbose_lexer, bool verbose_parser) {
 int main(int n_args, char **args) {
     bool verbose_lexer = false;
     bool verbose_parser = false;
+    bool print_types = false;
 
     int arg_i = 1;
     for (; arg_i < n_args; arg_i++) {
@@ -67,6 +77,8 @@ int main(int n_args, char **args) {
             verbose_parser = true;
         } else if (!strcmp(arg, "-v") || !strcmp(arg, "--verbose")) {
             verbose_lexer = verbose_parser = true;
+        } else if (!strcmp(arg, "-pt") || !strcmp(arg, "--print-types")) {
+            print_types = true;
         } else if (!strcmp(arg, "--")) {
             arg_i++;
             break;
@@ -96,7 +108,7 @@ int main(int n_args, char **args) {
     }
     buf[size_read] = '\0';
 
-    int err = parse(buf, verbose_lexer, verbose_parser);
+    int err = parse(buf, verbose_lexer, verbose_parser, print_types);
 
     if (file != stdin) {
         if (fclose(file)) {

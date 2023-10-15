@@ -20,14 +20,14 @@ enum tredit_node_tag {
 
 const char *tredit_node_tag_names[TREDIT_NODE_TAGS];
 #define TREDIT_NODE_TAG_NAMES \
-    "ref", "array", "object", "integer", "boolean", "string"
+    "ref", "array", "object", "int", "bool", "string"
 
 
 struct tredit_type {
     int tag; /* enum tredit_node_tag */
     int min; /* if INT_MIN, no minimum value */
     int max; /* if INT_MAX, no maximum value */
-    int len; /* for array, locks children length */
+    int len; /* for array, if >= 0, locks children length */
     bool wrap; /* if true, integer value wraps around from min to max and
         vice versa */
     bool locked; /* if true, string/integer/boolean value cannot be changed */
@@ -57,6 +57,9 @@ struct tredit_node {
 
 struct tredit_type *tredit_type_create(enum tredit_node_tag tag);
 struct tredit_node *tredit_node_create(struct tredit_type *type);
+
+void tredit_type_print(FILE *file, struct tredit_type *type, int depth);
+void tredit_node_print(FILE *file, struct tredit_node *node, int depth);
 
 void tredit_type_cleanup(struct tredit_type *type);
 void tredit_node_cleanup(struct tredit_node *node);
