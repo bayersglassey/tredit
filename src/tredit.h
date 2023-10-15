@@ -45,7 +45,8 @@ struct tredit_type {
 
 
 struct tredit_node {
-    struct tredit_type *type; /* weakref */
+    int tag; /* enum tredit_node_tag */
+    struct tredit_type *type; /* weakref, optional */
     union {
         int i;
         bool b;
@@ -58,7 +59,7 @@ struct tredit_node {
 
 
 struct tredit_type *tredit_type_create(enum tredit_node_tag tag);
-struct tredit_node *tredit_node_create(struct tredit_type *type);
+struct tredit_node *tredit_node_create(enum tredit_node_tag tag, struct tredit_type *type);
 
 void tredit_type_print(FILE *file, struct tredit_type *type, int depth);
 void tredit_node_print(FILE *file, struct tredit_node *node, int depth);

@@ -20,34 +20,33 @@ void print_help(FILE *file) {
         "   -vp  --verbose-parser  Verbose parser\n"
         "   -v   --verbose         Verbose lexer & parser\n"
         "   -pt  --print-types     Print all type definitions\n"
+        "   -pn  --print-nodes     Print all nodes\n"
+        "   -p   --print           Print all type definitions & nodes\n"
     );
 }
 
 
-static int parse(const char *buf, bool verbose_lexer, bool verbose_parser, bool print_types) {
+static int parse(const char *buf, bool verbose_lexer, bool verbose_parser, bool print_types, bool print_nodes) {
     struct lexer lexer = {0};
     struct ptr_map types = {0}; /* struct tredit_type */
+    struct ptr_map nodes = {0}; /* struct tredit_node */
     struct stringstore stringstore = {0};
     struct parser parser = {
         .verbose_lexer = verbose_lexer,
         .verbose_parser = verbose_parser,
         .lexer = &lexer,
         .types = &types,
+        .nodes = &nodes,
         .stringstore = &stringstore
     };
     lexer_init(&lexer, buf);
     parser_init(&parser);
 
     int err = parser_parse(&parser);
+    if (print_types) parser_print_types(stdout, &parser);
+    if (print_nodes) parser_print_nodes(stdout, &parser);
 
-    if (print_types) for (int i = 0; i < types.entries.len; i++) {
-        const char *name = ptr_map_get_name_i(&types, i);
-        struct tredit_type *type = ptr_map_get_i(&types, i);
-        fprintf(stdout, "type %s ", name);
-        tredit_type_print(stdout, type, 0);
-        fputc('\n', stdout);
-    }
-
+    /* Cleanup types */
     for (int i = 0; i < types.entries.len; i++) {
         const char *name = ptr_map_get_name_i(&types, i);
         struct tredit_type *type = ptr_map_get_i(&types, i);
@@ -55,6 +54,20 @@ static int parse(const char *buf, bool verbose_lexer, bool verbose_parser, bool 
         free(type);
     }
     ptr_map_cleanup(&types);
+
+    /* Cleanup nodes */
+    for (int i = 0; i < nodes.entries.len; i++) {
+        const char *name = ptr_map_get_name_i(&nodes, i);
+        struct tredit_node *node = ptr_map_get_i(&nodes, i);
+        struct tredit_type *type = node->type;
+        tredit_node_cleanup(node);
+        free(node);
+        /* NOTE: nodes in parser->nodes own their types */
+        tredit_type_cleanup(type);
+        free(type);
+    }
+    ptr_map_cleanup(&nodes);
+
     stringstore_cleanup(&stringstore);
     return err;
 }
@@ -64,6 +77,7 @@ int main(int n_args, char **args) {
     bool verbose_lexer = false;
     bool verbose_parser = false;
     bool print_types = false;
+    bool print_nodes = false;
 
     int arg_i = 1;
     for (; arg_i < n_args; arg_i++) {
@@ -79,6 +93,10 @@ int main(int n_args, char **args) {
             verbose_lexer = verbose_parser = true;
         } else if (!strcmp(arg, "-pt") || !strcmp(arg, "--print-types")) {
             print_types = true;
+        } else if (!strcmp(arg, "-pn") || !strcmp(arg, "--print-nodes")) {
+            print_nodes = true;
+        } else if (!strcmp(arg, "-p") || !strcmp(arg, "--print")) {
+            print_types = print_nodes = true;
         } else if (!strcmp(arg, "--")) {
             arg_i++;
             break;
@@ -108,7 +126,7 @@ int main(int n_args, char **args) {
     }
     buf[size_read] = '\0';
 
-    int err = parse(buf, verbose_lexer, verbose_parser, print_types);
+    int err = parse(buf, verbose_lexer, verbose_parser, print_types, print_nodes);
 
     if (file != stdin) {
         if (fclose(file)) {

@@ -20,4 +20,7 @@ struct parser {
 void parser_init(struct parser *parser);
 int parser_parse(struct parser *parser);
 
+void parser_print_types(FILE *file, struct parser *parser);
+void parser_print_nodes(FILE *file, struct parser *parser);
+
 #endif

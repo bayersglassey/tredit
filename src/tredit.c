@@ -25,14 +25,15 @@ struct tredit_type *tredit_type_create(enum tredit_node_tag tag) {
 }
 
 
-struct tredit_node *tredit_node_create(struct tredit_type *type) {
+struct tredit_node *tredit_node_create(enum tredit_node_tag tag, struct tredit_type *type) {
     struct tredit_node *node = calloc(1, sizeof(*node));
     if (!node) {
         perror(__func__);
         fprintf(stderr, "Couldn't create node of type '%s'\n",
-            tredit_node_tag_names[type->tag]);
+            tredit_node_tag_names[tag]);
         return NULL;
     }
+    node->tag = tag;
     node->type = type;
     return node;
 }
@@ -98,8 +99,7 @@ static void _print_params(FILE *file, struct tredit_type *type) {
 
 void tredit_type_print(FILE *file, struct tredit_type *type, int depth) {
     if (!type) {
-        /* In case e.g. there was an error while populating a composite type */
-        fputs("NULL", file);
+        fputs("any", file);
         return;
     }
     switch (type->tag) {
@@ -145,7 +145,70 @@ void tredit_type_print(FILE *file, struct tredit_type *type, int depth) {
 
 
 void tredit_node_print(FILE *file, struct tredit_node *node, int depth) {
-    /* TODO */
+    if (!node) {
+        fputs("null", file);
+        return;
+    }
+    struct tredit_type *type = node->type;
+    switch (node->tag) {
+        case TREDIT_NODE_TAG_OBJECT: {
+            fputc('{', file);
+            bool is_inline = type && type->is_inline;
+            bool first = true;
+            for (int i = 0; i < node->u.fields.entries.len; i++) {
+                struct tredit_node *subnode = ptr_map_get_i(&node->u.fields, i);
+                const char *name = ptr_map_get_name_i(&node->u.fields, i);
+                if(is_inline) {
+                    if (first) first = false;
+                    else fputc(' ', file);
+                    fprintf(file, "%s:", name);
+                } else {
+                    fputc('\n', file);
+                    _print_spaces(file, depth + 4);
+                    fprintf(file, "%s: ", name);
+                }
+                tredit_node_print(file, subnode, is_inline? depth: depth + 4);
+            }
+            if (!is_inline && node->u.fields.entries.len > 0) {
+                fputc('\n', file);
+                _print_spaces(file, depth);
+            }
+            fputc('}', file);
+        } break;
+        case TREDIT_NODE_TAG_ARRAY: {
+            fputc('[', file);
+            bool is_inline = type && type->is_inline;
+            bool first = true;
+            for (int i = 0; i < node->u.children.len; i++) {
+                struct tredit_node *subnode = node->u.children.elems[i];
+                if(is_inline) {
+                    if (first) first = false;
+                    else fputc(' ', file);
+                } else {
+                    fputc('\n', file);
+                    _print_spaces(file, depth + 4);
+                }
+                tredit_node_print(file, subnode, is_inline? depth: depth + 4);
+            }
+            if (!is_inline && node->u.children.len > 0) {
+                fputc('\n', file);
+                _print_spaces(file, depth);
+            }
+            fputc(']', file);
+        } break;
+        case TREDIT_NODE_TAG_STRING: {
+            if (node->u.s) fprintf(file, "\"%s\"", node->u.s);
+            else fputs("NULL", file);
+        } break;
+        case TREDIT_NODE_TAG_INTEGER: {
+            fprintf(file, "%i", node->u.i);
+        } break;
+        case TREDIT_NODE_TAG_BOOLEAN: {
+            if (type && type->bit) fputs(node->u.b? "1": "0", file);
+            else fputs(node->u.b? "true": "false", file);
+        } break;
+        default: fprintf(file, "<UNKNOWN>"); break;
+    }
 }
 
 
@@ -171,7 +234,7 @@ void tredit_type_cleanup(struct tredit_type *type) {
 
 
 void tredit_node_cleanup(struct tredit_node *node) {
-    switch (node->type->tag) {
+    switch (node->tag) {
         case TREDIT_NODE_TAG_OBJECT: {
             for (int i = 0; i < node->u.fields.entries.len; i++) {
                 struct tredit_node *subnode = ptr_map_get_i(&node->u.fields, i);
@@ -187,6 +250,9 @@ void tredit_node_cleanup(struct tredit_node *node) {
                 free(subnode);
             }
             ptr_array_cleanup(&node->u.children);
+        } break;
+        case TREDIT_NODE_TAG_STRING: {
+            free(node->u.s);
         } break;
         default: break;
     }

@@ -14,20 +14,44 @@ type keyframe {
 
 type transformation {
     transform: {
-        target: {
+        target: object(inline=true) {
             r: int(min=0 max=255)
             g: int(min=0 max=255)
             b: int(min=0 max=255)
         }
-        amount: {
+        amount: object(inline=true) {
             r: int(min=0 max=255)
             g: int(min=0 max=255)
             b: int(min=0 max=255)
         }
     }
     filter: {
-        hue: array(len=16) bool()
-        lum: array(len=4) bool()
-        dir: array(len=4) bool(default=true)
+        hue: array(inline=true len=16) bool(bit=true)
+        lum: array(inline=true len=4) bool(bit=true)
+        dir: array(inline=true len=4) bool(bit=true default=true)
     }
 }
+
+node palettes array() ref() palette [
+    {
+        filename: "fake filename lol"
+        keyframes: [
+            {
+                frame_i: 0
+                transformations: [
+                    {
+                        transform: {
+                            target: {r:255 g:000 b:000}
+                            amount: {r:128 g:000 b:000}
+                        }
+                        filter: {
+                            hue: [0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0]
+                            lum: [0 1 1 1]
+                            dir: [1 0 0 0]
+                        }
+                    }
+                ]
+            }
+        ]
+    }
+]
