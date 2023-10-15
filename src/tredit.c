@@ -38,11 +38,17 @@ void tredit_type_cleanup(struct tredit_type *type) {
     switch (type->tag) {
         case TREDIT_NODE_TAG_OBJECT: {
             for (int i = 0; i < type->u.fields.entries.len; i++) {
-                tredit_type_cleanup(type->u.fields.entries.elems[i]);
+                struct tredit_type *subtype = ptr_map_get_i(&type->u.fields, i);
+                tredit_type_cleanup(subtype);
+                free(subtype);
             }
+            ptr_map_cleanup(&type->u.fields);
         } break;
         case TREDIT_NODE_TAG_ARRAY: {
-            tredit_type_cleanup(type->u.children);
+            if (type->u.children_type) {
+                tredit_type_cleanup(type->u.children_type);
+                free(type->u.children_type);
+            }
         } break;
         default: break;
     }
@@ -53,13 +59,19 @@ void tredit_node_cleanup(struct tredit_node *node) {
     switch (node->type->tag) {
         case TREDIT_NODE_TAG_OBJECT: {
             for (int i = 0; i < node->u.fields.entries.len; i++) {
-                tredit_node_cleanup(node->u.fields.entries.elems[i]);
+                struct tredit_node *subnode = ptr_map_get_i(&node->u.fields, i);
+                tredit_node_cleanup(subnode);
+                free(subnode);
             }
+            ptr_map_cleanup(&node->u.fields);
         } break;
         case TREDIT_NODE_TAG_ARRAY: {
             for (int i = 0; i < node->u.children.len; i++) {
-                tredit_node_cleanup(node->u.children.elems[i]);
+                struct tredit_node *subnode = node->u.children.elems[i];
+                tredit_node_cleanup(subnode);
+                free(subnode);
             }
+            ptr_array_cleanup(&node->u.children);
         } break;
         default: break;
     }

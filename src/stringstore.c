@@ -20,7 +20,10 @@ void stringstore_cleanup(struct stringstore *store) {
 static struct stringstore_entry *_stringstore_get_entry_len(struct stringstore *store, const char *data, size_t len) {
     for (int i = 0; i < store->entries.len; i++) {
         struct stringstore_entry *entry = store->entries.elems[i];
-        if (!strncmp(entry->data, data, len)) return entry;
+        if (
+            len == strlen(entry->data) &&
+            !strncmp(entry->data, data, len)
+        ) return entry;
     }
     return NULL;
 }

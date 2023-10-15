@@ -8,6 +8,7 @@
 
 
 enum tredit_node_tag {
+    TREDIT_NODE_TAG_REF, /* only used by struct tredit_type, not struct tredit_node */
     TREDIT_NODE_TAG_ARRAY,
     TREDIT_NODE_TAG_OBJECT,
     TREDIT_NODE_TAG_INTEGER,
@@ -19,20 +20,24 @@ enum tredit_node_tag {
 
 const char *tredit_node_tag_names[TREDIT_NODE_TAGS];
 #define TREDIT_NODE_TAG_NAMES \
-    "array", "object", "integer", "boolean", "string"
+    "ref", "array", "object", "integer", "boolean", "string"
 
 
 struct tredit_type {
     int tag; /* enum tredit_node_tag */
     int min; /* if INT_MIN, no minimum value */
     int max; /* if INT_MAX, no maximum value */
+    int len; /* for array, locks children length */
     bool wrap; /* if true, integer value wraps around from min to max and
         vice versa */
-    bool locked; /* if true, value cannot be changed (for arrays, this means
-        children cannot be added/removed/reordered) */
+    bool locked; /* if true, string/integer/boolean value cannot be changed */
     union {
+        const char *s; /* default string value */
+        int i; /* default integer value */
+        bool b; /* default boolean value */
+        const char *ref_name; /* name of another struct tredit_type */
         struct ptr_map fields; /* struct tredit_type */
-        struct tredit_type *children;
+        struct tredit_type *children_type;
     } u;
 };
 

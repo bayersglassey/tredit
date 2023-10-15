@@ -8,12 +8,15 @@
 
 
 struct parser {
+    bool verbose_lexer;
+    bool verbose_parser;
     struct lexer *lexer; /* weakref */
     struct ptr_map *types; /* weakref, struct tredit_type */
     struct stringstore *stringstore; /* weakref */
 };
 
 
+void parser_init(struct parser *parser);
 int parser_parse(struct parser *parser);
 
 #endif

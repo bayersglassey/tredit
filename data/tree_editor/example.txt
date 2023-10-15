@@ -4,12 +4,12 @@
 
 type palette {
     filename: string()
-    keyframes: array() keyframe
+    keyframes: array() ref() keyframe
 }
 
 type keyframe {
     frame_i: int(min=0)
-    transformations: array() transformation
+    transformations: array() ref() transformation
 }
 
 type transformation {
