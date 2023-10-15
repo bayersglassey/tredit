@@ -23,11 +23,6 @@ static int parse(const char *buf) {
     lexer_init(lexer, buf);
 
     while (!lexer_done(lexer)) {
-        if (lexer_next(lexer)) {
-            fprintf(stderr, "Lexer error at row %i, col %i\n",
-                lexer->row + 1, lexer->col + 1);
-            return 1;
-        }
         fprintf(stderr, "[row=%i col=%i pos=%i] %s [%.*s]\n",
             lexer->row + 1,
             lexer->col + 1,
@@ -35,6 +30,11 @@ static int parse(const char *buf) {
             lexer_token_type_names[lexer->token_type],
             lexer->token_len,
             lexer->buf + lexer->token_i);
+        if (lexer_next(lexer)) {
+            fprintf(stderr, "Lexer error at row %i, col %i\n",
+                lexer->row + 1, lexer->col + 1);
+            return 1;
+        }
     }
 
     return 0;

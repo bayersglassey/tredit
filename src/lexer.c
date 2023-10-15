@@ -14,6 +14,7 @@ void lexer_init(struct lexer *lexer, const char *buf) {
     memset(lexer, 0, sizeof(*lexer));
     lexer->buf = buf;
     lexer->buf_len = strlen(buf);
+    lexer_next(lexer);
 }
 
 
@@ -25,10 +26,12 @@ bool lexer_done(struct lexer *lexer) {
 
 
 int lexer_info(FILE *file, struct lexer *lexer) {
-    return fprintf(file, "[row=%i col=%i pos=%i] ",
+    return fprintf(file, "[row=%i col=%i pos=%i '%.*s'] ",
         lexer->row + 1,
         lexer->col + 1,
-        lexer->token_i);
+        lexer->token_i,
+        lexer->token_len,
+        lexer->buf + lexer->token_i);
 }
 
 

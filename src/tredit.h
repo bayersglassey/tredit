@@ -1,5 +1,5 @@
-#ifndef _TREE_EDITOR_C_
-#define _TREE_EDITOR_C_
+#ifndef _TREDIT_C_
+#define _TREDIT_C_
 
 #include <stdbool.h>
 
@@ -17,6 +17,11 @@ enum tredit_node_tag {
 };
 
 
+const char *tredit_node_tag_names[TREDIT_NODE_TAGS];
+#define TREDIT_NODE_TAG_NAMES \
+    "array", "object", "integer", "boolean", "string"
+
+
 struct tredit_type {
     int tag; /* enum tredit_node_tag */
     int min; /* if INT_MIN, no minimum value */
@@ -25,6 +30,10 @@ struct tredit_type {
         vice versa */
     bool locked; /* if true, value cannot be changed (for arrays, this means
         children cannot be added/removed/reordered) */
+    union {
+        struct ptr_map fields; /* struct tredit_type */
+        struct tredit_type *children;
+    } u;
 };
 
 
@@ -36,8 +45,15 @@ struct tredit_node {
         char *s; /* owned */
         struct ptr_map fields; /* struct tredit_node */
         struct ptr_array children; /* struct tredit_node */
-    } value;
+    } u;
     int selected; /* index into fields/children */
 };
+
+
+struct tredit_type *tredit_type_create(enum tredit_node_tag tag);
+struct tredit_node *tredit_node_create(struct tredit_type *type);
+
+void tredit_type_cleanup(struct tredit_type *type);
+void tredit_node_cleanup(struct tredit_node *node);
 
 #endif
