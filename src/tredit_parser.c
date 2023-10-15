@@ -149,6 +149,65 @@ static int _parser_get_param(struct parser *parser, const char **param_ptr) {
 }
 
 
+static int _parser_parse_params(struct parser *parser, struct tredit_type *type) {
+    struct lexer *lexer = parser->lexer;
+    if (_parser_expect_char(parser, '(')) return 1;
+    if (_parser_next(parser)) return 1;
+    while (!_parser_got_char(parser, ')')) {
+        const char *param;
+        if (_parser_get_param(parser, &param)) return 1;
+        if (!strcmp(param, "default")) {
+            switch (type->tag) {
+                case TREDIT_NODE_TAG_STRING: {
+                    if (_parser_get_string(parser, &type->u.s)) return 1;
+                    if (_parser_next(parser)) return 1;
+                } break;
+                case TREDIT_NODE_TAG_INTEGER: {
+                    if (_parser_get_int(parser, &type->u.i)) return 1;
+                    if (_parser_next(parser)) return 1;
+                } break;
+                case TREDIT_NODE_TAG_BOOLEAN: {
+                    if (_parser_get_bool(parser, &type->u.b)) return 1;
+                    if (_parser_next(parser)) return 1;
+                } break;
+                default: {
+                    lexer_info(stderr, lexer);
+                    fprintf(stderr, "Can't specify a default for '%s' types\n",
+                        tredit_node_tag_names[type->tag]);
+                    return 1;
+                } break;
+            }
+        } else if (!strcmp(param, "min")) {
+            if (_parser_get_int(parser, &type->min)) return 1;
+            if (_parser_next(parser)) return 1;
+        } else if (!strcmp(param, "max")) {
+            if (_parser_get_int(parser, &type->max)) return 1;
+            if (_parser_next(parser)) return 1;
+        } else if (!strcmp(param, "len")) {
+            if (_parser_get_int(parser, &type->len)) return 1;
+            if (_parser_next(parser)) return 1;
+        } else if (!strcmp(param, "wrap")) {
+            if (_parser_get_bool(parser, &type->wrap)) return 1;
+            if (_parser_next(parser)) return 1;
+        } else if (!strcmp(param, "bit")) {
+            if (_parser_get_bool(parser, &type->bit)) return 1;
+            if (_parser_next(parser)) return 1;
+        } else if (!strcmp(param, "inline")) {
+            if (_parser_get_bool(parser, &type->is_inline)) return 1;
+            if (_parser_next(parser)) return 1;
+        } else {
+            lexer_info(stderr, lexer);
+            fprintf(stderr, "Not a recognized %s parameter: '%s'\n",
+                tredit_node_tag_names[type->tag],
+                param);
+            return 1;
+        }
+    }
+    if (_parser_next(parser)) return 1;
+    return 0;
+}
+
+
 static int _parser_get_type(struct parser *parser, struct tredit_type **type_ptr) {
     struct lexer *lexer = parser->lexer;
     struct tredit_type *type = NULL;
@@ -158,11 +217,18 @@ static int _parser_get_type(struct parser *parser, struct tredit_type **type_ptr
         lexer_info(stderr, lexer);
         fprintf(stderr, "Parsing a type...\n");
     }
-    if (_parser_got_char(parser, '{')) {
+    if (_parser_got_char(parser, '{') || _parser_got_name(parser, "object")) {
         /* Parse an object */
-        if (_parser_next(parser)) goto err;
         type = tredit_type_create(TREDIT_NODE_TAG_OBJECT);
         if (!type) goto err;
+        if (_parser_got_char(parser, '{')) {
+            if (_parser_next(parser)) goto err;
+        } else {
+            if (_parser_next(parser)) goto err; /* eat the "object" token */
+            if (_parser_parse_params(parser, type)) goto err;
+            if (_parser_expect_char(parser, '{')) goto err;
+            if (_parser_next(parser)) goto err;
+        }
         while (!_parser_got_char(parser, '}')) {
             /* Parse a field */
             if (parser->verbose_parser) {
@@ -210,133 +276,40 @@ static int _parser_get_type(struct parser *parser, struct tredit_type **type_ptr
             lexer_info(stderr, lexer);
             fprintf(stderr, "Parsing an array...\n");
         }
-        if (_parser_next(parser)) goto err;
         type = tredit_type_create(TREDIT_NODE_TAG_ARRAY);
         if (!type) goto err;
-        /* Parse parameters */
-        if (_parser_expect_char(parser, '(')) goto err;
         if (_parser_next(parser)) goto err;
-        while (!_parser_got_char(parser, ')')) {
-            const char *param;
-            if (_parser_get_param(parser, &param)) goto err;
-            if (!strcmp(param, "len")) {
-                if (_parser_get_int(parser, &type->len)) goto err;
-                if (_parser_next(parser)) goto err;
-            } else {
-                lexer_info(stderr, lexer);
-                fprintf(stderr, "Not a recognized %s parameter: '%s'\n",
-                    tredit_node_tag_names[type->tag],
-                    param);
-                goto err;
-            }
-        }
-        if (_parser_next(parser)) goto err;
+        if (_parser_parse_params(parser, type)) goto err;
         /* Parse children type */
         if (parser->verbose_parser) {
             lexer_info(stderr, lexer);
             fprintf(stderr, "Parsing type of array's children...\n");
         }
-        struct tredit_type *children_type;
-        if (_parser_get_type(parser, &children_type)) goto err;
-        type->u.children_type = children_type;
+        if (_parser_get_type(parser, &type->u.children_type)) goto err;
     } else if (_parser_got_name(parser, "string")) {
         /* Parse a string */
-        if (_parser_next(parser)) goto err;
         type = tredit_type_create(TREDIT_NODE_TAG_STRING);
         if (!type) goto err;
-        /* Parse parameters */
-        if (_parser_expect_char(parser, '(')) goto err;
         if (_parser_next(parser)) goto err;
-        while (!_parser_got_char(parser, ')')) {
-            const char *param;
-            if (_parser_get_param(parser, &param)) goto err;
-            if (!strcmp(param, "default")) {
-                if (_parser_get_string(parser, &type->u.s)) goto err;
-                if (_parser_next(parser)) goto err;
-            } else {
-                lexer_info(stderr, lexer);
-                fprintf(stderr, "Not a recognized %s parameter: '%s'\n",
-                    tredit_node_tag_names[type->tag],
-                    param);
-                goto err;
-            }
-        }
-        if (_parser_next(parser)) goto err;
+        if (_parser_parse_params(parser, type)) goto err;
     } else if (_parser_got_name(parser, "bool")) {
         /* Parse a boolean */
-        if (_parser_next(parser)) goto err;
         type = tredit_type_create(TREDIT_NODE_TAG_BOOLEAN);
         if (!type) goto err;
-        /* Parse parameters */
-        if (_parser_expect_char(parser, '(')) goto err;
         if (_parser_next(parser)) goto err;
-        while (!_parser_got_char(parser, ')')) {
-            const char *param;
-            if (_parser_get_param(parser, &param)) goto err;
-            if (!strcmp(param, "default")) {
-                if (_parser_get_bool(parser, &type->u.b)) goto err;
-                if (_parser_next(parser)) goto err;
-            } else {
-                lexer_info(stderr, lexer);
-                fprintf(stderr, "Not a recognized %s parameter: '%s'\n",
-                    tredit_node_tag_names[type->tag],
-                    param);
-                goto err;
-            }
-        }
-        if (_parser_next(parser)) goto err;
+        if (_parser_parse_params(parser, type)) goto err;
     } else if (_parser_got_name(parser, "int")) {
         /* Parse an integer */
-        if (_parser_next(parser)) goto err;
         type = tredit_type_create(TREDIT_NODE_TAG_INTEGER);
         if (!type) goto err;
-        /* Parse parameters */
-        if (_parser_expect_char(parser, '(')) goto err;
         if (_parser_next(parser)) goto err;
-        while (!_parser_got_char(parser, ')')) {
-            const char *param;
-            if (_parser_get_param(parser, &param)) goto err;
-            if (!strcmp(param, "default")) {
-                if (_parser_get_int(parser, &type->u.i)) goto err;
-                if (_parser_next(parser)) goto err;
-            } else if (!strcmp(param, "min")) {
-                if (_parser_get_int(parser, &type->min)) goto err;
-                if (_parser_next(parser)) goto err;
-            } else if (!strcmp(param, "max")) {
-                if (_parser_get_int(parser, &type->max)) goto err;
-                if (_parser_next(parser)) goto err;
-            } else if (!strcmp(param, "wrap")) {
-                if (_parser_get_bool(parser, &type->wrap)) goto err;
-                if (_parser_next(parser)) goto err;
-            } else {
-                lexer_info(stderr, lexer);
-                fprintf(stderr, "Not a recognized %s parameter: '%s'\n",
-                    tredit_node_tag_names[type->tag],
-                    param);
-                goto err;
-            }
-        }
-        if (_parser_next(parser)) goto err;
+        if (_parser_parse_params(parser, type)) goto err;
     } else if (_parser_got_name(parser, "ref")) {
         /* Parse a ref */
-        if (_parser_next(parser)) goto err;
         type = tredit_type_create(TREDIT_NODE_TAG_REF);
         if (!type) goto err;
-        /* Parse parameters */
-        if (_parser_expect_char(parser, '(')) goto err;
         if (_parser_next(parser)) goto err;
-        while (!_parser_got_char(parser, ')')) {
-            const char *param;
-            if (_parser_get_param(parser, &param)) goto err;
-            /* NOTE: ref currently has no parameters */
-            lexer_info(stderr, lexer);
-            fprintf(stderr, "Not a recognized %s parameter: '%s'\n",
-                tredit_node_tag_names[type->tag],
-                param);
-            goto err;
-        }
-        if (_parser_next(parser)) goto err;
-        /* Parse ref name */
+        if (_parser_parse_params(parser, type)) goto err;
         if (_parser_get_name(parser, &type->u.ref_name)) goto err;
         if (_parser_next(parser)) goto err;
     } else {
@@ -414,5 +387,6 @@ int parser_parse(struct parser *parser) {
     /* MAYBE TODO: parse includes?.. */
     if (_parser_parse_types(parser)) return 1;
     /* MAYBE TODO: parse a value?.. */
+    if (!_parser_expect_token_type(parser, LEXER_TOKEN_TYPE_EOF)) return 1;
     return 0;
 }

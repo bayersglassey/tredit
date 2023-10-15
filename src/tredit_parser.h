@@ -12,6 +12,7 @@ struct parser {
     bool verbose_parser;
     struct lexer *lexer; /* weakref */
     struct ptr_map *types; /* weakref, struct tredit_type */
+    struct ptr_map *nodes; /* weakref, struct tredit_node */
     struct stringstore *stringstore; /* weakref */
 };
 

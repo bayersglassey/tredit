@@ -31,6 +31,8 @@ struct tredit_type {
     bool wrap; /* if true, integer value wraps around from min to max and
         vice versa */
     bool locked; /* if true, string/integer/boolean value cannot be changed */
+    bool bit; /* boolean represented by 0/1 */
+    bool is_inline; /* array/object should be printed "inline", not indented */
     union {
         const char *s; /* default string value */
         int i; /* default integer value */

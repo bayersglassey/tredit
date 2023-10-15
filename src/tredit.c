@@ -63,6 +63,14 @@ static void _print_params(FILE *file, struct tredit_type *type) {
         PRINT_FIRST()
         fprintf(file, "wrap=true");
     }
+    if (type->bit) {
+        PRINT_FIRST()
+        fprintf(file, "bit=true");
+    }
+    if (type->is_inline) {
+        PRINT_FIRST()
+        fprintf(file, "inline=true");
+    }
     switch (type->tag) {
         case TREDIT_NODE_TAG_STRING: {
             if (type->u.s) {
@@ -89,6 +97,11 @@ static void _print_params(FILE *file, struct tredit_type *type) {
 
 
 void tredit_type_print(FILE *file, struct tredit_type *type, int depth) {
+    if (!type) {
+        /* In case e.g. there was an error while populating a composite type */
+        fputs("NULL", file);
+        return;
+    }
     switch (type->tag) {
         case TREDIT_NODE_TAG_STRING:
         case TREDIT_NODE_TAG_INTEGER:
@@ -98,7 +111,9 @@ void tredit_type_print(FILE *file, struct tredit_type *type, int depth) {
             _print_params(file, type);
         } break;
         case TREDIT_NODE_TAG_OBJECT: {
-            fputc('{', file);
+            fputs(tredit_node_tag_names[type->tag], file);
+            _print_params(file, type);
+            fputs(" {", file);
             for (int i = 0; i < type->u.fields.entries.len; i++) {
                 struct tredit_type *subtype = ptr_map_get_i(&type->u.fields, i);
                 const char *name = ptr_map_get_name_i(&type->u.fields, i);
@@ -122,7 +137,7 @@ void tredit_type_print(FILE *file, struct tredit_type *type, int depth) {
         case TREDIT_NODE_TAG_REF: {
             fputs(tredit_node_tag_names[type->tag], file);
             _print_params(file, type);
-            fprintf(file, " %s", type->u.ref_name);
+            fprintf(file, " %s", type->u.ref_name? type->u.ref_name : "NULL");
         } break;
         default: fprintf(file, "<UNKNOWN>"); break;
     }
