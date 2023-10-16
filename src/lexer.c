@@ -10,8 +10,9 @@
 const char *lexer_token_type_names[LEXER_TOKEN_TYPES] = { LEXER_TOKEN_TYPE_NAMES };
 
 
-void lexer_init(struct lexer *lexer, const char *buf) {
+void lexer_init(struct lexer *lexer, const char *buf, bool verbose) {
     memset(lexer, 0, sizeof(*lexer));
+    lexer->verbose = verbose;
     lexer->buf = buf;
     lexer->buf_len = strlen(buf);
     lexer_next(lexer);
@@ -112,7 +113,7 @@ int lexer_next(struct lexer *lexer) {
     /* check for eof */
     if (lexer->token_i >= lexer->buf_len) {
         lexer->token_type = LEXER_TOKEN_TYPE_EOF;
-        return 0;
+        goto end;
     }
 
     /* peek at next char */
@@ -121,7 +122,6 @@ int lexer_next(struct lexer *lexer) {
         /* parse a single special char, like "[]{}():=" */
         lexer->token_type = LEXER_TOKEN_TYPE_SINGLE_CHAR;
         lexer->token_len = 1;
-        return 0;
     } else if (c == '_' || isalpha(c)) {
         /* parse a name */
         lexer->token_len++;
@@ -131,7 +131,6 @@ int lexer_next(struct lexer *lexer) {
             lexer->token_len++;
         }
         lexer->token_type = LEXER_TOKEN_TYPE_NAME;
-        return 0;
     } else if (c == '-' || isdigit(c)) {
         /* parse an integer */
         bool is_neg = c == '-';
@@ -153,7 +152,6 @@ int lexer_next(struct lexer *lexer) {
 
         lexer->token_type = LEXER_TOKEN_TYPE_INTEGER;
         lexer->token_value = is_neg? -value: value;
-        return 0;
     } else if (c == '"') {
         /* parse a string */
         lexer->token_len++;
@@ -163,7 +161,7 @@ int lexer_next(struct lexer *lexer) {
             if (c == '"') {
                 lexer->token_len++;
                 lexer->token_type = LEXER_TOKEN_TYPE_STRING;
-                return 0;
+                goto end;
             }
             lexer->token_len++;
         }
@@ -171,10 +169,15 @@ int lexer_next(struct lexer *lexer) {
         /* if we got this far, there was no ending '"', so it's a
         parse error */
         lexer->token_type = LEXER_TOKEN_TYPE_ERROR;
-        return 1;
     } else {
         /* it's a parse error! */
         lexer->token_type = LEXER_TOKEN_TYPE_ERROR;
-        return 1;
     }
+
+end:
+    if (lexer->verbose) {
+        lexer_info(stderr, lexer);
+        fprintf(stderr, "Got a token!\n");
+    }
+    return lexer->token_type == LEXER_TOKEN_TYPE_ERROR? 1: 0;
 }

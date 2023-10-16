@@ -6,20 +6,6 @@
 #include "tredit_parser.h"
 
 
-static void _parser_got_token(struct parser *parser) {
-    struct lexer *lexer = parser->lexer;
-    if (parser->verbose_lexer) {
-        lexer_info(stderr, lexer);
-        fprintf(stderr, "Got a token!\n");
-    }
-}
-
-
-void parser_init(struct parser *parser) {
-    _parser_got_token(parser);
-}
-
-
 static int _parser_next(struct parser *parser) {
     struct lexer *lexer = parser->lexer;
     if (lexer_next(lexer)) {
@@ -27,7 +13,6 @@ static int _parser_next(struct parser *parser) {
         fprintf(stderr, "Lexer error!\n");
         return 1;
     }
-    _parser_got_token(parser);
     return 0;
 }
 
@@ -121,7 +106,7 @@ static int _parser_get_bool(struct parser *parser, bool *value_ptr) {
 
 static int _parser_get_param(struct parser *parser, const char **param_ptr) {
     struct lexer *lexer = parser->lexer;
-    if (parser->verbose_parser) {
+    if (parser->verbose) {
         lexer_info(stderr, lexer);
         fprintf(stderr, "Parsing a param...\n");
     }
@@ -199,13 +184,13 @@ static int _parser_get_type(struct parser *parser, struct tredit_type **type_ptr
     struct tredit_type *type = NULL;
     /* NOTE: all error handling within this function should be done
     with `goto err` */
-    if (parser->verbose_parser) {
+    if (parser->verbose) {
         lexer_info(stderr, lexer);
         fprintf(stderr, "Parsing a type...\n");
     }
     if (lexer_token_equals_char(lexer, '{') || lexer_token_equals(lexer, "object")) {
         /* Parse an object */
-        if (parser->verbose_parser) {
+        if (parser->verbose) {
             lexer_info(stderr, lexer);
             fprintf(stderr, "Parsing an object...\n");
         }
@@ -221,7 +206,7 @@ static int _parser_get_type(struct parser *parser, struct tredit_type **type_ptr
         }
         while (!lexer_token_equals_char(lexer, '}')) {
             /* Parse a field */
-            if (parser->verbose_parser) {
+            if (parser->verbose) {
                 lexer_info(stderr, lexer);
                 fprintf(stderr, "Parsing a field...\n");
             }
@@ -243,7 +228,7 @@ static int _parser_get_type(struct parser *parser, struct tredit_type **type_ptr
                 if (_parser_get_type(parser, &field_type)) goto field_err;
                 if (ptr_map_set(&type->u.fields, field_name, field_type)) goto field_err;
             }
-            if (parser->verbose_parser) {
+            if (parser->verbose) {
                 lexer_info(stderr, lexer);
                 fprintf(stderr, "Parsed a field definition '%s'\n",
                     field_name);
@@ -262,7 +247,7 @@ static int _parser_get_type(struct parser *parser, struct tredit_type **type_ptr
         if (_parser_next(parser)) goto err;
     } else if (lexer_token_equals(lexer, "array")) {
         /* Parse an array */
-        if (parser->verbose_parser) {
+        if (parser->verbose) {
             lexer_info(stderr, lexer);
             fprintf(stderr, "Parsing an array...\n");
         }
@@ -271,7 +256,7 @@ static int _parser_get_type(struct parser *parser, struct tredit_type **type_ptr
         if (_parser_next(parser)) goto err;
         if (_parser_parse_params(parser, type)) goto err;
         /* Parse children type */
-        if (parser->verbose_parser) {
+        if (parser->verbose) {
             lexer_info(stderr, lexer);
             fprintf(stderr, "Parsing type of array's children...\n");
         }
@@ -301,7 +286,7 @@ static int _parser_get_type(struct parser *parser, struct tredit_type **type_ptr
         if (_parser_next(parser)) goto err;
         if (_parser_parse_params(parser, type)) goto err;
         /* Parse ref name */
-        if (parser->verbose_parser) {
+        if (parser->verbose) {
             lexer_info(stderr, lexer);
             fprintf(stderr, "Parsing ref name...\n");
         }
@@ -313,7 +298,7 @@ static int _parser_get_type(struct parser *parser, struct tredit_type **type_ptr
         goto err;
     }
     *type_ptr = type;
-    if (parser->verbose_parser) {
+    if (parser->verbose) {
         lexer_info(stderr, lexer);
         fprintf(stderr, "Parsed a(n) %s type\n",
             tredit_node_tag_names[type->tag]);
@@ -338,34 +323,34 @@ static int _parser_get_node(struct parser *parser, struct tredit_node **node_ptr
     struct tredit_node *node = NULL;
     /* NOTE: all error handling within this function should be done
     with `goto err` */
-    if (parser->verbose_parser) {
+    if (parser->verbose) {
         lexer_info(stderr, lexer);
         fprintf(stderr, "Parsing a node...\n");
     }
     while (type && type->tag == TREDIT_NODE_TAG_REF) {
         if (type->u.ref_name) {
-            if (parser->verbose_parser) {
+            if (parser->verbose) {
                 lexer_info(stderr, lexer);
                 fprintf(stderr, "Dereferencing ref '%s'\n",
                     type->u.ref_name);
             }
             type = ptr_map_get(parser->types, type->u.ref_name);
         } else {
-            if (parser->verbose_parser) {
+            if (parser->verbose) {
                 lexer_info(stderr, lexer);
                 fprintf(stderr, "Can't dereference NULL ref\n");
             }
             type = NULL;
         }
     }
-    if (type && parser->verbose_parser) {
+    if (type && parser->verbose) {
         lexer_info(stderr, lexer);
         fprintf(stderr, "Expecting to parse a node of type '%s'...\n",
             tredit_node_tag_names[type->tag]);
     }
     if (lexer_token_equals_char(lexer, '{')) {
         /* Parse an object */
-        if (parser->verbose_parser) {
+        if (parser->verbose) {
             lexer_info(stderr, lexer);
             fprintf(stderr, "Parsing an object...\n");
         }
@@ -382,7 +367,7 @@ static int _parser_get_node(struct parser *parser, struct tredit_node **node_ptr
         }
         while (!lexer_token_equals_char(lexer, '}')) {
             /* Parse a field */
-            if (parser->verbose_parser) {
+            if (parser->verbose) {
                 lexer_info(stderr, lexer);
                 fprintf(stderr, "Parsing a field...\n");
             }
@@ -408,7 +393,7 @@ static int _parser_get_node(struct parser *parser, struct tredit_node **node_ptr
                 if (_parser_get_node(parser, &field_node, field_type)) goto field_err;
                 if (ptr_map_set(&node->u.fields, field_name, field_node)) goto field_err;
             }
-            if (parser->verbose_parser) {
+            if (parser->verbose) {
                 lexer_info(stderr, lexer);
                 fprintf(stderr, "Parsed a field '%s'\n",
                     field_name);
@@ -427,7 +412,7 @@ static int _parser_get_node(struct parser *parser, struct tredit_node **node_ptr
         if (_parser_next(parser)) goto err;
     } else if (lexer_token_equals_char(lexer, '[')) {
         /* Parse an array */
-        if (parser->verbose_parser) {
+        if (parser->verbose) {
             lexer_info(stderr, lexer);
             fprintf(stderr, "Parsing an array...\n");
         }
@@ -441,7 +426,7 @@ static int _parser_get_node(struct parser *parser, struct tredit_node **node_ptr
         int elem_i = 0;
         while (!lexer_token_equals_char(lexer, ']')) {
             /* Parse an element */
-            if (parser->verbose_parser) {
+            if (parser->verbose) {
                 lexer_info(stderr, lexer);
                 fprintf(stderr, "Parsing an array element (index=%i)...\n",
                     elem_i);
@@ -453,7 +438,7 @@ static int _parser_get_node(struct parser *parser, struct tredit_node **node_ptr
                 if (_parser_get_node(parser, &elem_node, elem_type)) goto elem_err;
                 if (ptr_array_add(&node->u.children, elem_node)) goto elem_err;
             }
-            if (parser->verbose_parser) {
+            if (parser->verbose) {
                 lexer_info(stderr, lexer);
                 fprintf(stderr, "Parsed an array element (index=%i)\n",
                     elem_i);
@@ -519,7 +504,7 @@ static int _parser_get_node(struct parser *parser, struct tredit_node **node_ptr
         goto err;
     }
     *node_ptr = node;
-    if (parser->verbose_parser) {
+    if (parser->verbose) {
         lexer_info(stderr, lexer);
         fprintf(stderr, "Parsed a(n) %s node\n",
             tredit_node_tag_names[node->tag]);
@@ -544,7 +529,7 @@ int parser_parse(struct parser *parser) {
     while (!lexer_done(lexer)) {
         if (lexer_token_equals(lexer, "type")) {
             if (_parser_next(parser)) return 1;
-            if (parser->verbose_parser) {
+            if (parser->verbose) {
                 lexer_info(stderr, lexer);
                 fprintf(stderr, "Parsing a type definition...\n");
             }
@@ -564,7 +549,7 @@ int parser_parse(struct parser *parser) {
                 if (_parser_get_type(parser, &type)) goto type_err;
                 if (ptr_map_set(parser->types, name, type)) goto type_err;
             }
-            if (parser->verbose_parser) {
+            if (parser->verbose) {
                 lexer_info(stderr, lexer);
                 fprintf(stderr, "Parsed a type definition '%s'\n",
                     name);
@@ -581,7 +566,7 @@ int parser_parse(struct parser *parser) {
             return 1;
         } else if (lexer_token_equals(lexer, "node")) {
             if (_parser_next(parser)) return 1;
-            if (parser->verbose_parser) {
+            if (parser->verbose) {
                 lexer_info(stderr, lexer);
                 fprintf(stderr, "Parsing a node definition...\n");
             }
@@ -608,7 +593,7 @@ int parser_parse(struct parser *parser) {
                 if (_parser_get_node(parser, &node, type)) goto node_err;
                 if (ptr_map_set(parser->nodes, name, node)) goto node_err;
             }
-            if (parser->verbose_parser) {
+            if (parser->verbose) {
                 lexer_info(stderr, lexer);
                 fprintf(stderr, "Parsed a node definition '%s'\n",
                     name);

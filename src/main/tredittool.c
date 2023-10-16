@@ -32,15 +32,13 @@ static int parse(const char *buf, bool verbose_lexer, bool verbose_parser, bool 
     struct ptr_map nodes = {0}; /* struct tredit_node */
     struct stringstore stringstore = {0};
     struct parser parser = {
-        .verbose_lexer = verbose_lexer,
-        .verbose_parser = verbose_parser,
+        .verbose = verbose_parser,
         .lexer = &lexer,
         .types = &types,
         .nodes = &nodes,
         .stringstore = &stringstore
     };
-    lexer_init(&lexer, buf);
-    parser_init(&parser);
+    lexer_init(&lexer, buf, verbose_lexer);
 
     int err = parser_parse(&parser);
     if (print_types) parser_print_types(stdout, &parser);

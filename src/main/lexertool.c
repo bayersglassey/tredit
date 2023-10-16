@@ -14,22 +14,16 @@ void print_help(FILE *file) {
     fprintf(file,
         "Options:\n"
         "   -h   --help           Shows this message\n"
+        "   -v   --verbose        Verbose mode\n"
     );
 }
 
 
-static int parse(const char *buf) {
+static int parse(const char *buf, bool verbose) {
     struct lexer _lexer, *lexer = &_lexer;
-    lexer_init(lexer, buf);
+    lexer_init(lexer, buf, verbose);
 
     while (!lexer_done(lexer)) {
-        fprintf(stderr, "[row=%i col=%i pos=%i] %s [%.*s]\n",
-            lexer->row + 1,
-            lexer->col + 1,
-            lexer->token_i,
-            lexer_token_type_names[lexer->token_type],
-            lexer->token_len,
-            lexer->buf + lexer->token_i);
         if (lexer_next(lexer)) {
             fprintf(stderr, "Lexer error at row %i, col %i\n",
                 lexer->row + 1, lexer->col + 1);
@@ -42,6 +36,7 @@ static int parse(const char *buf) {
 
 
 int main(int n_args, char **args) {
+    bool verbose = false;
 
     int arg_i = 1;
     for (; arg_i < n_args; arg_i++) {
@@ -49,6 +44,8 @@ int main(int n_args, char **args) {
         if (!strcmp(arg, "-h") || !strcmp(arg, "--help")) {
             print_help(stdout);
             exit(0);
+        } else if (!strcmp(arg, "-v") || !strcmp(arg, "--verbose")) {
+            verbose = true;
         } else if (!strcmp(arg, "--")) {
             arg_i++;
             break;
@@ -78,7 +75,7 @@ int main(int n_args, char **args) {
     }
     buf[size_read] = '\0';
 
-    int err = parse(buf);
+    int err = parse(buf, verbose);
 
     if (file != stdin) {
         if (fclose(file)) {

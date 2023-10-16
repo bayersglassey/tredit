@@ -8,8 +8,7 @@
 
 
 struct parser {
-    bool verbose_lexer;
-    bool verbose_parser;
+    bool verbose;
     struct lexer *lexer; /* weakref */
     struct ptr_map *types; /* weakref, struct tredit_type */
     struct ptr_map *nodes; /* weakref, struct tredit_node */
@@ -17,7 +16,6 @@ struct parser {
 };
 
 
-void parser_init(struct parser *parser);
 int parser_parse(struct parser *parser);
 
 void parser_print_types(FILE *file, struct parser *parser);
