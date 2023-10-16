@@ -1,4 +1,5 @@
 
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -318,6 +319,14 @@ err:
 }
 
 
+static void _validation_failure(struct parser *parser, struct tredit_node *node) {
+    struct lexer *lexer = parser->lexer;
+    lexer_info(stderr, lexer);
+    fprintf(stderr, "Invalid node of type '%s': ",
+        tredit_node_tag_names[node->tag]);
+}
+
+
 static int _parser_get_node(struct parser *parser, struct tredit_node **node_ptr, struct tredit_type *type) {
     struct lexer *lexer = parser->lexer;
     struct tredit_node *node = NULL;
@@ -415,6 +424,31 @@ static int _parser_get_node(struct parser *parser, struct tredit_node **node_ptr
             goto err;
         }
         if (_parser_next(parser)) goto err;
+        if (type && type->tag == TREDIT_NODE_TAG_OBJECT) {
+            /* Fill in missing fields with default values */
+            for (int i = 0; i < type->u.fields.entries.len; i++) {
+                struct tredit_node *field_node = ptr_map_get_i(&node->u.fields, i);
+                if (field_node) continue;
+                struct tredit_type *field_type = ptr_map_get_i(&type->u.fields, i);
+                const char *field_name = ptr_map_get_name_i(&type->u.fields, i);
+                /* NOTE: error handling within the following block should
+                be done with `goto default_field_err` */
+                {
+                    field_node = tredit_node_create_default(field_type, parser->types);
+                    if (!field_node) goto default_field_err;
+                    if (ptr_map_set(&node->u.fields, field_name, field_node)) goto default_field_err;
+                }
+                continue;
+                default_field_err:
+                fprintf(stderr, "Error while creating default node for object field '%s'\n",
+                    field_name);
+                if (field_node) {
+                    tredit_node_cleanup(field_node);
+                    free(field_node);
+                }
+                goto err;
+            }
+        }
     } else if (lexer_token_equals_char(lexer, '[')) {
         /* Parse an array */
         if (parser->verbose) {
@@ -461,6 +495,13 @@ static int _parser_get_node(struct parser *parser, struct tredit_node **node_ptr
             goto err;
         }
         if (_parser_next(parser)) goto err;
+        if (type && type->len >= 0 && node->u.children.len != type->len) {
+            lexer_info(stderr, lexer);
+            fprintf(stderr, "Expected %i array elements, got %i\n",
+                type->len,
+                node->u.children.len);
+            goto err;
+        }
     } else if (type && type->bit) {
         /* Parse a "bit" boolean */
         bool value;
@@ -502,11 +543,39 @@ static int _parser_get_node(struct parser *parser, struct tredit_node **node_ptr
         node = tredit_node_create(TREDIT_NODE_TAG_INTEGER, type);
         if (!node) goto err;
         node->u.i = lexer->token_value;
+        if (type) {
+            if (type->min > INT_MIN && node->u.i < type->min) {
+                _validation_failure(parser, node);
+                fprintf(stderr, "Value below minimum: %i < %i\n",
+                    node->u.i,
+                    type->min);
+                return 1;
+            }
+            if (type->max < INT_MAX && node->u.i > type->max) {
+                _validation_failure(parser, node);
+                fprintf(stderr, "Value above maximum: %i > %i\n",
+                    node->u.i,
+                    type->max);
+                return 1;
+            }
+        }
+        if (_parser_next(parser)) goto err;
+    } else if (lexer_token_equals(lexer, "default")) {
+        /* Create a default node */
+        node = tredit_node_create_default(type, parser->types);
+        if (!node) goto err;
         if (_parser_next(parser)) goto err;
     } else {
         lexer_info(stderr, lexer);
         fprintf(stderr, "Unexpected token while parsing a node\n");
         goto err;
+    }
+
+    if (type && node->tag != type->tag) {
+        _validation_failure(parser, node);
+        fprintf(stderr, "Expected node of type '%s'\n",
+            tredit_node_tag_names[type->tag]);
+        return 1;
     }
     *node_ptr = node;
     if (parser->verbose) {

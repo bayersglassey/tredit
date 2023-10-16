@@ -2,6 +2,7 @@
 #include <limits.h>
 #include <stdlib.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "tredit.h"
 
@@ -36,6 +37,114 @@ struct tredit_node *tredit_node_create(enum tredit_node_tag tag, struct tredit_t
     node->tag = tag;
     node->type = type;
     return node;
+}
+
+
+struct tredit_node *tredit_node_create_default(struct tredit_type *type, struct ptr_map *types) {
+    while (type && type->tag == TREDIT_NODE_TAG_REF) {
+        if (!ptr_map_has(types, type->u.ref_name)) {
+            fprintf(stderr, "%s: Can't find type definition '%s'\n",
+                __func__,
+                type->u.ref_name);
+            return NULL;
+        }
+        type = ptr_map_get(types, type->u.ref_name);
+    }
+    if (!type) {
+        fprintf(stderr, "%s: Can't create default node without explicit type\n",
+            __func__);
+        return NULL;
+    }
+
+    /* NOTE: for the rest of this function, errors should be handled
+    with `goto err` */
+    struct tredit_node *node = tredit_node_create(type->tag, type);
+    if (!node) goto err;
+
+    switch (node->tag) {
+        case TREDIT_NODE_TAG_OBJECT: {
+            for (int i = 0; i < type->u.fields.entries.len; i++) {
+                struct tredit_type *field_type = ptr_map_get_i(&type->u.fields, i);
+                const char *field_name = ptr_map_get_name_i(&type->u.fields, i);
+                struct tredit_node *field_node = NULL;
+                /* NOTE: error handling within the following block should
+                be done with `goto field_err` */
+                {
+                    field_node = tredit_node_create_default(field_type, types);
+                    if (!field_node) goto field_err;
+                    if (ptr_map_set(&node->u.fields, field_name, field_node)) goto field_err;
+                }
+                continue;
+                field_err:
+                fprintf(stderr, "%s: Error while creating default node for object field '%s'\n",
+                    __func__,
+                    field_name);
+                if (field_node) {
+                    tredit_node_cleanup(field_node);
+                    free(field_node);
+                }
+                goto err;
+            }
+        } break;
+        case TREDIT_NODE_TAG_ARRAY: {
+            if (type->len) {
+                struct tredit_type *elem_type = type->u.children_type;
+                for (int i = 0; i < type->len; i++) {
+                    struct tredit_node *elem_node = NULL;
+                    /* NOTE: error handling within the following block should
+                    be done with `goto elem_err` */
+                    {
+                        elem_node = tredit_node_create_default(elem_type, types);
+                        if (!elem_node) goto elem_err;
+                        if (ptr_array_add(&node->u.children, elem_node)) goto elem_err;
+                    }
+                    continue;
+                    elem_err:
+                    fprintf(stderr, "%s: Error while creating default node for array element (index=%i)\n",
+                        __func__,
+                        i);
+                    if (elem_node) {
+                        tredit_node_cleanup(elem_node);
+                        free(elem_node);
+                    }
+                    goto err;
+                }
+            }
+        } break;
+        case TREDIT_NODE_TAG_STRING: {
+            if (!type->u.s) {
+                fprintf(stderr, "%s: Type has no default string value\n",
+                    __func__);
+                goto err;
+            }
+            size_t len = strlen(type->u.s);
+            char *value_copy = malloc(len + 1);
+            if (!value_copy) {
+                perror(__func__);
+                goto err;
+            }
+            strcpy(value_copy, type->u.s);
+            node->u.s = value_copy;
+        } break;
+        case TREDIT_NODE_TAG_INTEGER: {
+            node->u.i = type->u.i;
+        } break;
+        case TREDIT_NODE_TAG_BOOLEAN: {
+            node->u.b = type->u.b;
+        } break;
+        default: break;
+    }
+
+    return node;
+err:
+    fprintf(stderr, "%s: Error while creating default node of type '%s'\n",
+        __func__,
+        tredit_node_tag_names[type->tag]);
+    if (node) {
+        tredit_node_cleanup(node);
+        free(node);
+    }
+    return NULL;
 }
 
 

@@ -125,6 +125,9 @@ int main(int n_args, char **args) {
     buf[size_read] = '\0';
 
     int err = parse(buf, verbose_lexer, verbose_parser, print_types, print_nodes);
+    if (err) {
+        fprintf(stderr, "NOTE: There were parse errors (try turning on verbose output)\n");
+    }
 
     if (file != stdin) {
         if (fclose(file)) {

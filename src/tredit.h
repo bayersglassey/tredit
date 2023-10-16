@@ -60,6 +60,7 @@ struct tredit_node {
 
 struct tredit_type *tredit_type_create(enum tredit_node_tag tag);
 struct tredit_node *tredit_node_create(enum tredit_node_tag tag, struct tredit_type *type);
+struct tredit_node *tredit_node_create_default(struct tredit_type *type, struct ptr_map *types);
 
 void tredit_type_print(FILE *file, struct tredit_type *type, int depth);
 void tredit_node_print(FILE *file, struct tredit_node *node, int depth);
