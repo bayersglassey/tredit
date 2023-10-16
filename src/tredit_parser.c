@@ -522,14 +522,16 @@ static int _parser_get_node(struct parser *parser, struct tredit_node **node_ptr
         if (!node) goto err;
         const char *value;
         if (_parser_get_string(parser, &value)) return 1;
-        size_t len = strlen(value);
-        char *value_copy = malloc(len + 1);
-        if (!value_copy) {
-            perror(__func__);
-            goto err;
+        if (value[0]) {
+            size_t len = strlen(value);
+            char *value_copy = malloc(len + 1);
+            if (!value_copy) {
+                perror(__func__);
+                goto err;
+            }
+            strcpy(value_copy, value);
+            node->u.s = value_copy;
         }
-        strcpy(value_copy, value);
-        node->u.s = value_copy;
         if (_parser_next(parser)) return 1;
     } else if (lexer_token_equals(lexer, "true") || lexer_token_equals(lexer, "false")) {
         /* Parse a boolean */

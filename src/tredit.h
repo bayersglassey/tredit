@@ -34,7 +34,7 @@ struct tredit_type {
     bool bit; /* boolean represented by 0/1 */
     bool is_inline; /* array/object should be printed "inline", not indented */
     union {
-        const char *s; /* default string value */
+        const char *s; /* default string value (NULL means empty string) */
         int i; /* default integer value */
         bool b; /* default boolean value */
         const char *ref_name; /* name of another struct tredit_type */
@@ -50,7 +50,7 @@ struct tredit_node {
     union {
         int i;
         bool b;
-        char *s; /* owned */
+        char *s; /* owned; NULL means empty string */
         struct ptr_map fields; /* struct tredit_node */
         struct ptr_array children; /* struct tredit_node */
     } u;

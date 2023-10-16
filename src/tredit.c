@@ -112,19 +112,16 @@ struct tredit_node *tredit_node_create_default(struct tredit_type *type, struct 
             }
         } break;
         case TREDIT_NODE_TAG_STRING: {
-            if (!type->u.s) {
-                fprintf(stderr, "%s: Type has no default string value\n",
-                    __func__);
-                goto err;
+            if (type->u.s && type->u.s[0]) {
+                size_t len = strlen(type->u.s);
+                char *value_copy = malloc(len + 1);
+                if (!value_copy) {
+                    perror(__func__);
+                    goto err;
+                }
+                strcpy(value_copy, type->u.s);
+                node->u.s = value_copy;
             }
-            size_t len = strlen(type->u.s);
-            char *value_copy = malloc(len + 1);
-            if (!value_copy) {
-                perror(__func__);
-                goto err;
-            }
-            strcpy(value_copy, type->u.s);
-            node->u.s = value_copy;
         } break;
         case TREDIT_NODE_TAG_INTEGER: {
             node->u.i = type->u.i;
@@ -306,8 +303,7 @@ void tredit_node_print(FILE *file, struct tredit_node *node, int depth) {
             fputc(']', file);
         } break;
         case TREDIT_NODE_TAG_STRING: {
-            if (node->u.s) fprintf(file, "\"%s\"", node->u.s);
-            else fputs("NULL", file);
+            fprintf(file, "\"%s\"", node->u.s? node->u.s: "");
         } break;
         case TREDIT_NODE_TAG_INTEGER: {
             fprintf(file, "%i", node->u.i);
