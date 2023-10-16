@@ -213,6 +213,7 @@ void tredit_node_print(FILE *file, struct tredit_node *node, int depth) {
 
 
 void tredit_type_cleanup(struct tredit_type *type) {
+    if (!type) return;
     switch (type->tag) {
         case TREDIT_NODE_TAG_OBJECT: {
             for (int i = 0; i < type->u.fields.entries.len; i++) {
@@ -234,6 +235,7 @@ void tredit_type_cleanup(struct tredit_type *type) {
 
 
 void tredit_node_cleanup(struct tredit_node *node) {
+    if (!node) return;
     switch (node->tag) {
         case TREDIT_NODE_TAG_OBJECT: {
             for (int i = 0; i < node->u.fields.entries.len; i++) {

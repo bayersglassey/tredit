@@ -1,6 +1,8 @@
 #ifndef _PTR_MAP_H_
 #define _PTR_MAP_H_
 
+#include <stdbool.h>
+
 #include "ptr_array.h"
 
 
@@ -16,6 +18,7 @@ struct ptr_map {
 
 
 void ptr_map_cleanup(struct ptr_map *map);
+bool ptr_map_has(struct ptr_map *map, const char *name);
 void *ptr_map_get(struct ptr_map *map, const char *name);
 void *ptr_map_get_i(struct ptr_map *map, int i);
 const char *ptr_map_get_name_i(struct ptr_map *map, int i);

@@ -213,7 +213,7 @@ static int _parser_get_type(struct parser *parser, struct tredit_type **type_ptr
             const char *field_name;
             struct tredit_type *field_type = NULL;
             if (_parser_get_name(parser, &field_name)) goto err;
-            if (ptr_map_get(&type->u.fields, field_name)) {
+            if (ptr_map_has(&type->u.fields, field_name)) {
                 lexer_info(stderr, lexer);
                 fprintf(stderr, "Redefinition of field '%s'\n",
                     field_name);
@@ -328,20 +328,23 @@ static int _parser_get_node(struct parser *parser, struct tredit_node **node_ptr
         fprintf(stderr, "Parsing a node...\n");
     }
     while (type && type->tag == TREDIT_NODE_TAG_REF) {
-        if (type->u.ref_name) {
-            if (parser->verbose) {
-                lexer_info(stderr, lexer);
-                fprintf(stderr, "Dereferencing ref '%s'\n",
-                    type->u.ref_name);
-            }
-            type = ptr_map_get(parser->types, type->u.ref_name);
-        } else {
-            if (parser->verbose) {
-                lexer_info(stderr, lexer);
-                fprintf(stderr, "Can't dereference NULL ref\n");
-            }
-            type = NULL;
+        if (!type->u.ref_name) {
+            lexer_info(stderr, lexer);
+            fprintf(stderr, "Can't dereference NULL ref\n");
+            goto err;
         }
+        if (parser->verbose) {
+            lexer_info(stderr, lexer);
+            fprintf(stderr, "Dereferencing ref '%s'\n",
+                type->u.ref_name);
+        }
+        if (!ptr_map_has(parser->types, type->u.ref_name)) {
+            lexer_info(stderr, lexer);
+            fprintf(stderr, "Can't find referenced type '%s'\n",
+                type->u.ref_name);
+            goto err;
+        }
+        type = ptr_map_get(parser->types, type->u.ref_name);
     }
     if (type && parser->verbose) {
         lexer_info(stderr, lexer);
@@ -375,6 +378,8 @@ static int _parser_get_node(struct parser *parser, struct tredit_node **node_ptr
             struct tredit_node *field_node = NULL;
             struct tredit_type *field_type = NULL;
             if (_parser_get_name(parser, &field_name)) goto err;
+            /* NOTE: we use ptr_map_get, not ptr_map_has, since NULL fields
+            may have been added according to node->type's fields */
             if (ptr_map_get(&node->u.fields, field_name)) {
                 lexer_info(stderr, lexer);
                 fprintf(stderr, "Redefinition of field '%s'\n",
@@ -536,7 +541,7 @@ int parser_parse(struct parser *parser) {
             const char *name;
             struct tredit_type *type = NULL;
             if (_parser_get_name(parser, &name)) return 1;
-            if (ptr_map_get(parser->types, name)) {
+            if (ptr_map_has(parser->types, name)) {
                 lexer_info(stderr, lexer);
                 fprintf(stderr, "Redefinition of type '%s'\n",
                     name);
@@ -574,7 +579,7 @@ int parser_parse(struct parser *parser) {
             struct tredit_type *type = NULL;
             struct tredit_node *node = NULL;
             if (_parser_get_name(parser, &name)) return 1;
-            if (ptr_map_get(parser->nodes, name)) {
+            if (ptr_map_has(parser->nodes, name)) {
                 lexer_info(stderr, lexer);
                 fprintf(stderr, "Redefinition of node '%s'\n",
                     name);

@@ -21,17 +21,19 @@ void ptr_map_cleanup(struct ptr_map *map) {
     ptr_array_cleanup(&map->entries);
 }
 
+bool ptr_map_has(struct ptr_map *map, const char *name) {
+    return ptr_map_get_entry(map, name);
+}
+
 void *ptr_map_get(struct ptr_map *map, const char *name) {
     struct ptr_map_entry *entry = ptr_map_get_entry(map, name);
     return entry? entry->value: NULL;
 }
 
-
 void *ptr_map_get_i(struct ptr_map *map, int i) {
     struct ptr_map_entry *entry = map->entries.elems[i];
     return entry->value;
 }
-
 
 const char *ptr_map_get_name_i(struct ptr_map *map, int i) {
     struct ptr_map_entry *entry = map->entries.elems[i];
