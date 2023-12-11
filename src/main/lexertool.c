@@ -1,6 +1,7 @@
 #include <stdio.h>
-
-#include <SDL2/SDL.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdbool.h>
 
 #include "../lexer.h"
 
@@ -43,7 +44,7 @@ int main(int n_args, char **args) {
         char *arg = args[arg_i];
         if (!strcmp(arg, "-h") || !strcmp(arg, "--help")) {
             print_help(stdout);
-            exit(0);
+            return 0;
         } else if (!strcmp(arg, "-v") || !strcmp(arg, "--verbose")) {
             verbose = true;
         } else if (!strcmp(arg, "--")) {
@@ -52,7 +53,7 @@ int main(int n_args, char **args) {
         } else if (arg[0] == '-') {
             fprintf(stderr, "Unrecognized option: %s\n\n", arg);
             print_help(stderr);
-            exit(1);
+            return 1;
         } else {
             break;
         }
