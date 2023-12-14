@@ -1,57 +1,8 @@
-#
-## This is an example of a palette structure
-#
 
-type palette {
-    filename: string()
-    keyframes: array() @keyframe
-}
+type T optional int()
 
-type keyframe {
-    frame_i: int(min=0)
-    transformations: array() @transformation
-}
-
-type transformation {
-    transform: {
-        target: object(inline=true) {
-            r: int(min=0 max=255)
-            g: int(min=0 max=255)
-            b: int(min=0 max=255)
-        }
-        amount: object(inline=true) {
-            r: int(min=0 max=255)
-            g: int(min=0 max=255)
-            b: int(min=0 max=255)
-        }
-    }
-    filter: {
-        hue: array(inline=true len=16) bool(bit=true)
-        lum: array(inline=true len=4) bool(bit=true)
-        dir: array(inline=true len=4) bool(bit=true default=true)
-    }
-}
-
-node palettes array() @palette [
-    {
-        filename: "fake filename lol"
-        keyframes: [
-            {
-                frame_i: 0
-                transformations: [
-                    {
-                        transform: {
-                            target: {r:255 g:000 b:000}
-                            amount: {r:128 g:000 b:000}
-                        }
-                        filter: {
-                            hue: [0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0]
-                            lum: [0 1 1 1]
-                            dir: [1 0 0 0]
-                        }
-                    }
-                ]
-            }
-        ]
-    }
-]
+node x @T 3
+node y @T null
+node y2 @T default
+node z any null
+node z2 any default
