@@ -11,7 +11,7 @@
 char buf[MAX_READ_BYTES + 1];
 
 
-void print_help(FILE *file) {
+static void print_help(FILE *file) {
     fprintf(file,
         "Options:\n"
         "   -h   --help           Shows this message\n"
@@ -69,7 +69,7 @@ int main(int n_args, char **args) {
         }
         file = fopen(filename, "r");
         if (!file) {
-            perror("fopen");
+            perror(__func__);
             return 1;
         }
     }
@@ -85,7 +85,7 @@ int main(int n_args, char **args) {
 
     if (file != stdin) {
         if (fclose(file)) {
-            perror("fclose");
+            perror(__func__);
             return 1;
         }
     }

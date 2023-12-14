@@ -40,6 +40,12 @@ const char *ptr_map_get_name_i(struct ptr_map *map, int i) {
     return entry->name;
 }
 
+void ptr_map_get_entry_i(struct ptr_map *map, int i, const char **name_ptr, void **value_ptr) {
+    struct ptr_map_entry *entry = map->entries.elems[i];
+    *name_ptr = entry->name;
+    *value_ptr = entry->value;
+}
+
 int ptr_map_set(struct ptr_map *map, const char *name, void *value) {
     {
         /* look for existing entry */

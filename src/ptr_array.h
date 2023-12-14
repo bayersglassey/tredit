@@ -11,6 +11,7 @@ struct ptr_array {
 
 void ptr_array_cleanup(struct ptr_array *array);
 int ptr_array_add(struct ptr_array *array, void *elem);
+void *ptr_array_pop(struct ptr_array *array);
 
 
 #endif

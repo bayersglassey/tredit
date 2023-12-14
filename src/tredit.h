@@ -63,11 +63,20 @@ struct tredit_node {
 };
 
 
+struct tredit_stack_elem {
+    struct tredit_node *node;
+
+    /* Index of selected child (array element or object field).
+    The child node should be the next one down in the stack. */
+    int selected_i;
+};
+
+
 struct tredit_type *tredit_type_create(enum tredit_node_tag tag);
 struct tredit_node *tredit_node_create(enum tredit_node_tag tag, struct tredit_type *type);
 int type_dereference(struct tredit_type *type, struct ptr_map *types, struct tredit_type **type_ptr, bool *optional_ptr, bool *weak_ptr);
-bool node_matches_dereferenced_type(struct tredit_node *node, struct tredit_type *type, bool optional);
-bool node_matches_type(struct tredit_node *node, struct tredit_type *type, struct ptr_map *types);
+bool tredit_node_matches_dereferenced_type(struct tredit_node *node, struct tredit_type *type, bool optional);
+bool tredit_node_matches_type(struct tredit_node *node, struct tredit_type *type, struct ptr_map *types);
 int tredit_node_create_default(struct tredit_type *type, struct ptr_map *types, struct tredit_node **node_ptr);
 
 void tredit_type_print(FILE *file, struct tredit_type *type, int depth);

@@ -31,6 +31,7 @@ gcc \
     -Werror \
     -Wno-unused-variable \
     -Wno-unused-function \
+    -Wno-unused-but-set-variable \
     $(sdl2-config --cflags) \
     -O2 \
     -g \

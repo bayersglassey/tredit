@@ -36,3 +36,10 @@ int ptr_array_add(struct ptr_array *array, void *elem) {
     return 0;
 }
 
+
+void *ptr_array_pop(struct ptr_array *array) {
+    if (!array->len) return NULL;
+    void *elem = array->elems[array->len - 1];
+    array->len--;
+    return elem;
+}

@@ -22,6 +22,7 @@ bool ptr_map_has(struct ptr_map *map, const char *name);
 void *ptr_map_get(struct ptr_map *map, const char *name);
 void *ptr_map_get_i(struct ptr_map *map, int i);
 const char *ptr_map_get_name_i(struct ptr_map *map, int i);
+void ptr_map_get_entry_i(struct ptr_map *map, int i, const char **name_ptr, void **value_ptr);
 int ptr_map_set(struct ptr_map *map, const char *name, void *value);
 
 

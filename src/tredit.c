@@ -75,14 +75,14 @@ int type_dereference(struct tredit_type *type, struct ptr_map *types, struct tre
 }
 
 
-bool node_matches_dereferenced_type(struct tredit_node *node, struct tredit_type *type, bool optional) {
+bool tredit_node_matches_dereferenced_type(struct tredit_node *node, struct tredit_type *type, bool optional) {
     return !type || (node->tag == type->tag) || (node->tag == TREDIT_NODE_TAG_NULL && optional);
 }
 
-bool node_matches_type(struct tredit_node *node, struct tredit_type *type, struct ptr_map *types) {
+bool tredit_node_matches_type(struct tredit_node *node, struct tredit_type *type, struct ptr_map *types) {
     bool optional;
     if (!type_dereference(type, types, &type, &optional, NULL)) return false;
-    return node_matches_dereferenced_type(node, type, optional);
+    return tredit_node_matches_dereferenced_type(node, type, optional);
 }
 
 

@@ -19,7 +19,7 @@
 char buf[MAX_READ_BYTES + 1];
 
 
-void print_help(FILE *file) {
+static void print_help(FILE *file) {
     fprintf(file,
         "Options:\n"
         "   -f   --font     FONT  Filename of a font\n"
@@ -69,7 +69,7 @@ int main(int n_args, char **args) {
 
     FILE *file = fopen(font_filename, "r");
     if (!file) {
-        perror("fopen");
+        perror(__func__);
         return 1;
     }
 
@@ -94,7 +94,7 @@ int main(int n_args, char **args) {
     /* Cleanup */
     font_cleanup(&font);
     if (fclose(file)) {
-        perror("fclose");
+        perror(__func__);
         return 1;
     }
     return 0;

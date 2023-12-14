@@ -590,7 +590,7 @@ static int _parser_get_node(struct parser *parser, struct tredit_node **node_ptr
         goto err;
     }
 
-    if (!node_matches_dereferenced_type(node, underlying_type, optional)) {
+    if (!tredit_node_matches_dereferenced_type(node, underlying_type, optional)) {
         _validation_failure(parser, node);
         fprintf(stderr, "Expected node of type '%s'\n",
             tredit_node_tag_names[underlying_type->tag]);

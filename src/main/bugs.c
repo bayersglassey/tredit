@@ -5,7 +5,7 @@
 #include "../grid.h"
 
 
-void print_help(FILE *file) {
+static void print_help(FILE *file) {
     fprintf(file,
         "Options:\n"
         "   -h   --help           Shows this message\n"
