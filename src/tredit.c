@@ -241,9 +241,8 @@ void tredit_type_print(FILE *file, struct tredit_type *type, int depth) {
             tredit_type_print(file, type->u.children_type, depth);
         } break;
         case TREDIT_NODE_TAG_REF: {
-            fputs(tredit_node_tag_names[type->tag], file);
-            _print_params(file, type);
-            fprintf(file, " %s", type->u.ref_name? type->u.ref_name : "<NULL>");
+            fputc('@', file);
+            fputs(type->u.ref_name? type->u.ref_name : "<NULL>", file);
         } break;
         default: fprintf(file, "<UNKNOWN>"); break;
     }

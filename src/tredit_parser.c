@@ -280,12 +280,11 @@ static int _parser_get_type(struct parser *parser, struct tredit_type **type_ptr
         if (!type) goto err;
         if (_parser_next(parser)) goto err;
         if (_parser_parse_params(parser, type)) goto err;
-    } else if (lexer_token_equals(lexer, "ref")) {
+    } else if (lexer_token_equals(lexer, "@")) {
         /* Parse a ref */
         type = tredit_type_create(TREDIT_NODE_TAG_REF);
         if (!type) goto err;
         if (_parser_next(parser)) goto err;
-        if (_parser_parse_params(parser, type)) goto err;
         /* Parse ref name */
         if (parser->verbose) {
             lexer_info(stderr, lexer);
