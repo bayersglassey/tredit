@@ -167,6 +167,12 @@ static int _parser_parse_params(struct parser *parser, struct tredit_type *type)
         } else if (!strcmp(param, "inline")) {
             if (_parser_get_bool(parser, &type->is_inline)) return 1;
             if (_parser_next(parser)) return 1;
+        } else if (!strcmp(param, "optional")) {
+            if (_parser_get_bool(parser, &type->optional)) return 1;
+            if (_parser_next(parser)) return 1;
+        } else if (!strcmp(param, "weak")) {
+            if (_parser_get_bool(parser, &type->weak)) return 1;
+            if (_parser_next(parser)) return 1;
         } else {
             lexer_info(stderr, lexer);
             fprintf(stderr, "Not a recognized %s parameter: '%s'\n",
@@ -289,25 +295,26 @@ static int _parser_get_type(struct parser *parser, struct tredit_type **type_ptr
         if (_parser_next(parser)) goto err;
         if (_parser_parse_params(parser, type)) goto err;
     } else if (lexer_token_equals_char(lexer, '@')) {
+        /* Parse a typeref */
+        type = tredit_type_create(TREDIT_NODE_TAG_TYPEREF);
+        if (!type) goto err;
+        if (_parser_next(parser)) goto err;
+        /* Parse typeref name */
+        if (parser->verbose) {
+            lexer_info(stderr, lexer);
+            fprintf(stderr, "Parsing typeref name...\n");
+        }
+        if (_parser_get_name(parser, &type->u.ref_name)) goto err;
+        if (_parser_next(parser)) goto err;
+    } else if (lexer_token_equals(lexer, "ref")) {
         /* Parse a ref */
         type = tredit_type_create(TREDIT_NODE_TAG_REF);
         if (!type) goto err;
         if (_parser_next(parser)) goto err;
-        /* Parse ref name */
+        if (_parser_parse_params(parser, type)) goto err;
         if (parser->verbose) {
             lexer_info(stderr, lexer);
-            fprintf(stderr, "Parsing ref name...\n");
-        }
-        if (_parser_get_name(parser, &type->u.ref_name)) goto err;
-        if (_parser_next(parser)) goto err;
-    } else if (lexer_token_equals(lexer, "optional")) {
-        /* Parse an optional type */
-        type = tredit_type_create(TREDIT_NODE_TAG_OPTIONAL);
-        if (!type) goto err;
-        if (_parser_next(parser)) goto err;
-        if (parser->verbose) {
-            lexer_info(stderr, lexer);
-            fprintf(stderr, "Parsing optional subtype...\n");
+            fprintf(stderr, "Parsing ref subtype...\n");
         }
         if (_parser_get_type(parser, &type->u.child_type)) goto err;
     } else {
@@ -355,7 +362,7 @@ static int _parser_get_node(struct parser *parser, struct tredit_node **node_ptr
     }
     struct tredit_type *underlying_type;
     bool optional;
-    if (type_dereference(type, parser->types, &underlying_type, &optional)) goto err;
+    if (type_dereference(type, parser->types, &underlying_type, &optional, NULL)) goto err;
     if (underlying_type && parser->verbose) {
         lexer_info(stderr, lexer);
         fprintf(stderr, "Expecting to parse a node (optional=%s) of type '%s'...\n",

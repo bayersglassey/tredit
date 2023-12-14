@@ -40,12 +40,13 @@ struct tredit_node *tredit_node_create(enum tredit_node_tag tag, struct tredit_t
 }
 
 
-int type_dereference(struct tredit_type *type, struct ptr_map *types, struct tredit_type **type_ptr, bool *optional_ptr) {
+int type_dereference(struct tredit_type *type, struct ptr_map *types, struct tredit_type **type_ptr, bool *optional_ptr, bool *weak_ptr) {
     bool optional = false;
+    bool weak = false;
     while (1) {
         if (!type) {
             break;
-        } else if (type->tag == TREDIT_NODE_TAG_REF) {
+        } else if (type->tag == TREDIT_NODE_TAG_TYPEREF) {
             if (!type->u.ref_name) {
                 /* Just in case we're asked to dereference a type which isn't
                 fully initialized during parsing! */
@@ -59,15 +60,17 @@ int type_dereference(struct tredit_type *type, struct ptr_map *types, struct tre
                 return 1;
             }
             type = ptr_map_get(types, type->u.ref_name);
-        } else if(type->tag == TREDIT_NODE_TAG_OPTIONAL) {
-            optional = true;
+        } else if(type->tag == TREDIT_NODE_TAG_REF) {
+            if (type->optional) optional = true;
+            if (type->weak) weak = true;
             type = type->u.child_type;
         } else {
             break;
         }
     }
     *type_ptr = type;
-    *optional_ptr = optional;
+    if (optional_ptr) *optional_ptr = optional;
+    if (weak_ptr) *weak_ptr = weak;
     return 0;
 }
 
@@ -78,7 +81,7 @@ bool node_matches_dereferenced_type(struct tredit_node *node, struct tredit_type
 
 bool node_matches_type(struct tredit_node *node, struct tredit_type *type, struct ptr_map *types) {
     bool optional;
-    if (!type_dereference(type, types, &type, &optional)) return false;
+    if (!type_dereference(type, types, &type, &optional, NULL)) return false;
     return node_matches_dereferenced_type(node, type, optional);
 }
 
@@ -88,14 +91,14 @@ int tredit_node_create_default(struct tredit_type *type, struct ptr_map *types, 
     /* Dereference type to one which can actually be used as a node type */
     struct tredit_type *underlying_type;
     bool optional;
-    if (type_dereference(type, types, &underlying_type, &optional)) return 1;
+    if (type_dereference(type, types, &underlying_type, &optional, NULL)) return 1;
 
     /* NOTE: for the rest of this function, errors should be handled
     with `goto err` */
     struct tredit_node *node = NULL;
 
     if(!underlying_type || optional) {
-        /* Default value for "any" or optional is null */
+        /* Default value for "any" or optional type is null */
         node = tredit_node_create(TREDIT_NODE_TAG_NULL, type);
         if (!node) goto err;
         *node_ptr = node;
@@ -221,6 +224,14 @@ static void _print_params(FILE *file, struct tredit_type *type) {
         PRINT_FIRST()
         fprintf(file, "inline=true");
     }
+    if (type->optional) {
+        PRINT_FIRST()
+        fprintf(file, "optional=true");
+    }
+    if (type->weak) {
+        PRINT_FIRST()
+        fprintf(file, "weak=true");
+    }
     switch (type->tag) {
         case TREDIT_NODE_TAG_STRING: {
             if (type->u.s) {
@@ -283,12 +294,13 @@ void tredit_type_print(FILE *file, struct tredit_type *type, int depth) {
             fputc(' ', file);
             tredit_type_print(file, type->u.children_type, depth);
         } break;
-        case TREDIT_NODE_TAG_REF: {
+        case TREDIT_NODE_TAG_TYPEREF: {
             fputc('@', file);
             fputs(type->u.ref_name? type->u.ref_name : "<NULL>", file);
         } break;
-        case TREDIT_NODE_TAG_OPTIONAL: {
+        case TREDIT_NODE_TAG_REF: {
             fputs(tredit_node_tag_names[type->tag], file);
+            _print_params(file, type);
             fputc(' ', file);
             tredit_type_print(file, type->u.child_type, depth + 4);
         } break;
@@ -384,7 +396,7 @@ void tredit_type_cleanup(struct tredit_type *type) {
                 free(type->u.children_type);
             }
         } break;
-        case TREDIT_NODE_TAG_OPTIONAL: {
+        case TREDIT_NODE_TAG_REF: {
             if (type->u.children_type) {
                 tredit_type_cleanup(type->u.child_type);
                 free(type->u.child_type);

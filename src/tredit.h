@@ -8,21 +8,21 @@
 
 
 enum tredit_node_tag {
-    TREDIT_NODE_TAG_REF, /* only used by struct tredit_type, not struct tredit_node */
+    TREDIT_NODE_TAG_TYPEREF, /* only used by struct tredit_type, not struct tredit_node */
     TREDIT_NODE_TAG_ARRAY,
     TREDIT_NODE_TAG_OBJECT,
     TREDIT_NODE_TAG_INTEGER,
     TREDIT_NODE_TAG_BOOLEAN,
     TREDIT_NODE_TAG_STRING,
     TREDIT_NODE_TAG_NULL, /* only used by struct tredit_node, not tredit_type */
-    TREDIT_NODE_TAG_OPTIONAL, /* only used by struct tredit_type, not struct tredit_node */
+    TREDIT_NODE_TAG_REF, /* only used by struct tredit_type, not struct tredit_node */
     TREDIT_NODE_TAGS
 };
 
 
 const char *tredit_node_tag_names[TREDIT_NODE_TAGS];
 #define TREDIT_NODE_TAG_NAMES \
-    "ref", "array", "object", "int", "bool", "string", "null", "optional"
+    "typeref", "array", "object", "int", "bool", "string", "null", "ref"
 
 
 struct tredit_type {
@@ -35,6 +35,8 @@ struct tredit_type {
     bool locked; /* if true, string/integer/boolean value cannot be changed */
     bool bit; /* boolean represented by 0/1 */
     bool is_inline; /* array/object should be printed "inline", not indented */
+    bool optional; /* if true, this type is an optional pointer to u.child_type */
+    bool weak; /* if true, this type is a weakref to u.child_type */
     union {
         const char *s; /* default string value (NULL means empty string) */
         int i; /* default integer value */
@@ -63,7 +65,7 @@ struct tredit_node {
 
 struct tredit_type *tredit_type_create(enum tredit_node_tag tag);
 struct tredit_node *tredit_node_create(enum tredit_node_tag tag, struct tredit_type *type);
-int type_dereference(struct tredit_type *type, struct ptr_map *types, struct tredit_type **type_ptr, bool *optional_ptr);
+int type_dereference(struct tredit_type *type, struct ptr_map *types, struct tredit_type **type_ptr, bool *optional_ptr, bool *weak_ptr);
 bool node_matches_dereferenced_type(struct tredit_node *node, struct tredit_type *type, bool optional);
 bool node_matches_type(struct tredit_node *node, struct tredit_type *type, struct ptr_map *types);
 int tredit_node_create_default(struct tredit_type *type, struct ptr_map *types, struct tredit_node **node_ptr);

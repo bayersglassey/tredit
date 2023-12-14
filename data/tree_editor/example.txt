@@ -1,5 +1,5 @@
 
-type T optional int()
+type T ref(optional=true) int()
 
 node x @T 3
 node y @T null
