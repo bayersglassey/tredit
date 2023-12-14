@@ -1,0 +1,60 @@
+
+type position {
+    x: int()
+    y: int()
+}
+
+type location {
+    pos: @position
+    rot: int()
+}
+
+type gridlocation {
+    grid: @grid
+    loc: @location
+}
+
+type gridpair {
+    w: int()
+    h: int()
+    grid1: @grid
+    grid2: ref(optional=true) @grid
+}
+
+type grid {
+    gridpair: ref(weak=true) @gridpair
+    tileset: ref(weak=true) @tileset
+    tiles: array() @tile
+    edges_v: array() @edge
+    edges_h: array() @edge
+}
+
+type tile {
+    i: int()
+    objects: array() @object
+}
+
+type edge {
+    conn: ref(optional=true) @connection
+}
+
+type connection {
+    grid1: @grid
+    grid2: @grid
+    loc: @location
+}
+
+type tileset {
+    # TODO
+    images: array() @image
+}
+
+type image {
+    # TODO
+}
+
+type object {
+    # TODO
+}
+
+node example @edge {}
