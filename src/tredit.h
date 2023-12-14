@@ -14,13 +14,15 @@ enum tredit_node_tag {
     TREDIT_NODE_TAG_INTEGER,
     TREDIT_NODE_TAG_BOOLEAN,
     TREDIT_NODE_TAG_STRING,
+    TREDIT_NODE_TAG_NULL, /* only used by struct tredit_node, not tredit_type */
+    TREDIT_NODE_TAG_OPTIONAL, /* only used by struct tredit_type, not struct tredit_node */
     TREDIT_NODE_TAGS
 };
 
 
 const char *tredit_node_tag_names[TREDIT_NODE_TAGS];
 #define TREDIT_NODE_TAG_NAMES \
-    "ref", "array", "object", "int", "bool", "string"
+    "ref", "array", "object", "int", "bool", "string", "null", "optional"
 
 
 struct tredit_type {
@@ -40,6 +42,7 @@ struct tredit_type {
         const char *ref_name; /* name of another struct tredit_type */
         struct ptr_map fields; /* struct tredit_type */
         struct tredit_type *children_type;
+        struct tredit_type *child_type;
     } u;
 };
 
@@ -60,7 +63,10 @@ struct tredit_node {
 
 struct tredit_type *tredit_type_create(enum tredit_node_tag tag);
 struct tredit_node *tredit_node_create(enum tredit_node_tag tag, struct tredit_type *type);
-struct tredit_node *tredit_node_create_default(struct tredit_type *type, struct ptr_map *types);
+int type_dereference(struct tredit_type *type, struct ptr_map *types, struct tredit_type **type_ptr, bool *optional_ptr);
+bool node_matches_dereferenced_type(struct tredit_node *node, struct tredit_type *type, bool optional);
+bool node_matches_type(struct tredit_node *node, struct tredit_type *type, struct ptr_map *types);
+int tredit_node_create_default(struct tredit_type *type, struct ptr_map *types, struct tredit_node **node_ptr);
 
 void tredit_type_print(FILE *file, struct tredit_type *type, int depth);
 void tredit_node_print(FILE *file, struct tredit_node *node, int depth);
