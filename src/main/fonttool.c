@@ -60,15 +60,10 @@ int main(int n_args, char **args) {
         } else if (!strcmp(arg, "-h") || !strcmp(arg, "--help")) {
             print_help(stdout);
             return 0;
-        } else if (!strcmp(arg, "--")) {
-            arg_i++;
-            break;
-        } else if (arg[0] == '-') {
+        } else {
             fprintf(stderr, "Unrecognized option: %s\n\n", arg);
             print_help(stderr);
             exit(1);
-        } else {
-            break;
         }
     }
 

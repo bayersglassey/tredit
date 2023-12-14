@@ -110,6 +110,11 @@ int main(int n_args, char **args) {
     FILE *file = stdin;
     if (arg_i < n_args) {
         char *filename = args[arg_i];
+        if (arg_i < n_args - 1) {
+            fprintf(stderr, "Extra positional arguments after: %s\n\n", filename);
+            print_help(stderr);
+            exit(1);
+        }
         file = fopen(filename, "r");
         if (!file) {
             perror("fopen");
