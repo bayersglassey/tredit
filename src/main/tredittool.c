@@ -153,7 +153,9 @@ static int edit(struct tredit_node *root_node, struct ptr_map *types, FILE *infi
         struct tredit_node *selected_node = tredit_stack_elem_selected_node(stack_elem);
 
         switch (c) {
-            case 'q': goto end;
+            case EOF:
+            case 'q':
+                goto end;
             case 'h': {
                 fprintf(outfile,
                     "Commands:\n"
@@ -211,6 +213,7 @@ static int edit(struct tredit_node *root_node, struct ptr_map *types, FILE *infi
                     fprintf(outfile, "No selected node\n");
                 } else {
                     tredit_node_print(outfile, selected_node, 0);
+                    fputc('\n', outfile);
                 }
                 break;
             }
@@ -312,17 +315,30 @@ static int edit(struct tredit_node *root_node, struct ptr_map *types, FILE *infi
             }
             case '+':
             case '-':
-            case '0': {
+            case '0':
+            case '1': {
                 if (!selected_node) {
                     fprintf(outfile, "No selected node\n");
-                } else if (selected_node->tag != TREDIT_NODE_TAG_INTEGER) {
+                } else if (selected_node->tag == TREDIT_NODE_TAG_INTEGER) {
+                    if (c == '+') {
+                        selected_node->u.i++; /* TODO: min/max/wrap */
+                    } else if (c == '-') {
+                        selected_node->u.i--; /* TODO: min/max/wrap */
+                    } else if (c == '0') {
+                        selected_node->u.i = 0; /* TODO: min/max check */
+                    } else if (c == '1') {
+                        selected_node->u.i = 1; /* TODO: min/max check */
+                    }
+                } else if (selected_node->tag == TREDIT_NODE_TAG_BOOLEAN) {
+                    if (c == '+' || c == '-') {
+                        selected_node->u.b = ! selected_node->u.b;
+                    } else if (c == '0') {
+                        selected_node->u.b = false;
+                    } else if (c == '1') {
+                        selected_node->u.b = true;
+                    }
+                } else {
                     fprintf(outfile, "Can only use [%c] with integer nodes\n", c);
-                } else if (c == '+') {
-                    selected_node->u.i++; /* TODO: min/max/wrap */
-                } else if (c == '-') {
-                    selected_node->u.i--; /* TODO: min/max/wrap */
-                } else if (c == '0') {
-                    selected_node->u.i = 0; /* TODO: min/max check */
                 }
                 break;
             }
@@ -467,7 +483,7 @@ int main(int n_args, char **args) {
         print_help(stderr);
         exit(1);
     }
-    FILE *file = fopen(filepath, "r");
+    FILE *file = filepath[0] == '-' && filepath[1] == '\0'? stdin: fopen(filepath, "r");
     if (!file) {
         perror(__func__);
         return 1;
@@ -485,7 +501,7 @@ int main(int n_args, char **args) {
         edit_node_name
     )) return 1;
 
-    if (fclose(file)) {
+    if (file != stdin) if (fclose(file)) {
         perror(__func__);
         return 1;
     }
