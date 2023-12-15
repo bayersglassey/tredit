@@ -57,8 +57,10 @@ static int tredit_stack_elem_len(struct tredit_stack_elem *stack_elem) {
 static struct tredit_node *tredit_stack_elem_selected_node(struct tredit_stack_elem *stack_elem) {
     struct tredit_node *node = stack_elem->node;
     if (node->tag == TREDIT_NODE_TAG_OBJECT) {
+        if (!node->u.fields.entries.len) return NULL;
         return ptr_map_get_i(&node->u.fields, stack_elem->selected_i);
     } else if (node->tag == TREDIT_NODE_TAG_ARRAY) {
+        if (!node->u.children.len) return NULL;
         return node->u.children.elems[stack_elem->selected_i];
     } else {
         return NULL;
@@ -66,10 +68,23 @@ static struct tredit_node *tredit_stack_elem_selected_node(struct tredit_stack_e
 }
 
 
+static void _render_child(struct tredit_node *child, FILE *outfile) {
+    if (child->type && child->type->is_inline) {
+        tredit_node_print(outfile, child, 0);
+    } else if (child->tag == TREDIT_NODE_TAG_OBJECT) {
+        fputs(child->u.fields.entries.len? "{ ... }": "{}", outfile);
+    } else if (child->tag == TREDIT_NODE_TAG_ARRAY) {
+        fputs(child->u.children.len? "[ ... ]": "[]", outfile);
+    } else {
+        tredit_node_print(outfile, child, 0);
+    }
+}
+
+
 static void render_stack(struct ptr_array *stack, FILE *outfile) {
 
     /* Render all previous nodes as a dotted path */
-    fputc('[', outfile);
+    fputc('(', outfile);
     for (int depth = 0; depth < stack->len - 1; depth++) {
         struct tredit_stack_elem *stack_elem = stack->elems[depth];
         fputc('.', outfile);
@@ -80,34 +95,46 @@ static void render_stack(struct ptr_array *stack, FILE *outfile) {
             fprintf(outfile, "%i", stack_elem->selected_i);
         }
     }
-    fputs("]\n", outfile);
+    fputs(")\n", outfile);
 
     /* Render the last node in the stack (the "current node") */
     struct tredit_stack_elem *stack_elem = stack->elems[stack->len - 1];
     struct tredit_node *node = stack_elem->node;
     if (node->tag == TREDIT_NODE_TAG_OBJECT) {
+        fputs("{\n", outfile);
         for (int i = 0; i < node->u.fields.entries.len; i++) {
             struct tredit_node *child = ptr_map_get_i(&node->u.fields, i);
             const char *field_name = ptr_map_get_name_i(&node->u.fields, i);
+            fputs("  ", outfile);
             fputc(stack_elem->selected_i == i? SELECTED_CHAR: UNSELECTED_CHAR, outfile);
-            fprintf(outfile, " %s: %s\n", field_name, tredit_node_tag_names[child->tag]);
+            fprintf(outfile, " %s: ", field_name);
+            _render_child(child, outfile);
+            fputc('\n', outfile);
         }
+        fputs("}\n", outfile);
     } else if (node->tag == TREDIT_NODE_TAG_ARRAY) {
+        fputs("[\n", outfile);
         for (int i = 0; i < node->u.children.len; i++) {
             struct tredit_node *child = node->u.children.elems[i];
+            fputs("  ", outfile);
             fputc(stack_elem->selected_i == i? SELECTED_CHAR: UNSELECTED_CHAR, outfile);
-            fprintf(outfile, " %i: %s\n", i, tredit_node_tag_names[child->tag]);
+            fprintf(outfile, " %i: ", i);
+            _render_child(child, outfile);
+            fputc('\n', outfile);
         }
+        fputs("]\n", outfile);
     }
 }
 
 
-static int edit(struct tredit_node *root_node, FILE *infile, FILE *outfile) {
+static int edit(struct tredit_node *root_node, struct ptr_map *types, FILE *infile, FILE *outfile) {
     int err = 0;
     struct ptr_array _stack = {0}, *stack = &_stack; /* struct tredit_stack_elem */
     struct tredit_stack_elem *root_stack_elem = create_stack_elem(root_node);
     if (!root_stack_elem) goto err;
-    if (ptr_array_add(stack, root_stack_elem)) goto err;
+    if (ptr_array_append(stack, root_stack_elem)) goto err;
+
+    struct tredit_node *copied_node = NULL;
 
     while (1) {
 
@@ -121,6 +148,10 @@ static int edit(struct tredit_node *root_node, FILE *infile, FILE *outfile) {
         int c;
         while (strchr(" \t\n", c = getc(infile)));
 
+        struct tredit_stack_elem *stack_elem = stack->elems[stack->len - 1];
+        struct tredit_node *node = stack_elem->node;
+        struct tredit_node *selected_node = tredit_stack_elem_selected_node(stack_elem);
+
         switch (c) {
             case 'q': goto end;
             case 'h': {
@@ -128,31 +159,39 @@ static int edit(struct tredit_node *root_node, FILE *infile, FILE *outfile) {
                     "Commands:\n"
                     "  q: quit\n"
                     "  h: help\n"
-                    "  u/d/l/r: up/down/left/right\n"
-                    "  e: enter\n"
-                    "  b: back\n"
+                    "  u/d: up/down\n"
+                    "  e/b: enter/back\n"
+                    "  p: print selected node\n"
+                    "  c: copy (reference to selected node)\n"
+                    "  v: paste (copied node reference)\n"
+                    "  f: set to default value\n"
+                    "  n: set to null\n"
+                    "  mu/md: move up/down\n"
+                    "  ib/ia: insert before/after\n"
+                    "  r: remove\n"
+                    "  +: increment integer\n"
+                    "  -: decrement integer\n"
+                    "  0: set integer to 0\n"
                 );
                 break;
             }
             case 'u': {
-                struct tredit_stack_elem *stack_elem = stack->elems[stack->len - 1];
                 int len = tredit_stack_elem_len(stack_elem);
                 if (--stack_elem->selected_i < 0) stack_elem->selected_i = len - 1;
                 break;
             }
             case 'd': {
-                struct tredit_stack_elem *stack_elem = stack->elems[stack->len - 1];
                 int len = tredit_stack_elem_len(stack_elem);
                 if (++stack_elem->selected_i >= len) stack_elem->selected_i = 0;
                 break;
             }
             case 'e': {
-                struct tredit_stack_elem *stack_elem = stack->elems[stack->len - 1];
-                struct tredit_node *node = tredit_stack_elem_selected_node(stack_elem);
-                if (node->tag == TREDIT_NODE_TAG_OBJECT || node->tag == TREDIT_NODE_TAG_ARRAY) {
-                    struct tredit_stack_elem *new_stack_elem = create_stack_elem(node);
+                if (!selected_node) {
+                    fprintf(outfile, "No selected node\n");
+                } else if (selected_node->tag == TREDIT_NODE_TAG_OBJECT || selected_node->tag == TREDIT_NODE_TAG_ARRAY) {
+                    struct tredit_stack_elem *new_stack_elem = create_stack_elem(selected_node);
                     if (!new_stack_elem) goto err;
-                    if (ptr_array_add(stack, new_stack_elem)) goto err;
+                    if (ptr_array_append(stack, new_stack_elem)) goto err;
                 } else {
                     fprintf(outfile, "Can only enter nodes of type array or object\n");
                 }
@@ -164,6 +203,126 @@ static int edit(struct tredit_node *root_node, FILE *infile, FILE *outfile) {
                 } else {
                     struct tredit_stack_elem *stack_elem = ptr_array_pop(stack);
                     free(stack_elem);
+                }
+                break;
+            }
+            case 'p': {
+                if (!selected_node) {
+                    fprintf(outfile, "No selected node\n");
+                } else {
+                    tredit_node_print(outfile, selected_node, 0);
+                }
+                break;
+            }
+            case 'c': {
+                if (!selected_node) {
+                    fprintf(outfile, "No selected node\n");
+                } else {
+                    copied_node = selected_node;
+                    fprintf(outfile, "Copied a reference to selected node!\n");
+                }
+                break;
+            }
+            case 'v': {
+                /* TODO: "paste" copied_node as the value of the current object
+                field or array element.
+                NOTE: make sure we handle weak & strong refs correctly!..
+                For a strong ref, we need to actually copy the nodes involved,
+                no cycles allowed!..
+                Whereas for weak refs, we should just paste a reference. */
+                break;
+            }
+            case 'f': {
+                /* TODO: set current object field or array element to its
+                default value */
+                break;
+            }
+            case 'n': {
+                /* TODO: set current object field or array element to null */
+                break;
+            }
+            case 'm': {
+                c = getc(infile);
+                if (c != 'u' && c != 'd') {
+                    fprintf(outfile, "Following [m], expected [u] or [d], but got: [%c]\n", c);
+                    continue;
+                }
+                if (node->tag != TREDIT_NODE_TAG_ARRAY) {
+                    fprintf(outfile, "Can only move elements of an array\n");
+                    continue;
+                }
+
+                /* TODO */
+                break;
+            }
+            case 'i': {
+                c = getc(infile);
+                if (c != 'b' && c != 'a') {
+                    fprintf(outfile, "Following [i], expected [b] or [a], but got: [%c]\n", c);
+                    continue;
+                }
+                if (node->tag != TREDIT_NODE_TAG_ARRAY) {
+                    fprintf(outfile, "Can only insert in an array\n");
+                    continue;
+                }
+
+                struct tredit_type *type;
+                if (type_dereference(node->type, types, &type, NULL, NULL)) goto err;
+                struct tredit_type *new_type = type? type->u.child_type: NULL;
+                struct tredit_node *new_node;
+                if (tredit_node_create_default(new_type, types, &new_node)) goto err;
+                {
+                    /* All error handling in this block should
+                    `goto insert_err` */
+                    if (!node->u.children.len) {
+                        if (ptr_array_append(&node->u.children, new_node)) goto insert_err;
+                        stack_elem->selected_i = 0;
+                    } else if (c == 'b') {
+                        if (ptr_array_insert_before(&node->u.children, stack_elem->selected_i, new_node)) goto insert_err;
+                        stack_elem->selected_i++;
+                    } else if (c == 'a') {
+                        if (ptr_array_insert_after(&node->u.children, stack_elem->selected_i, new_node)) goto insert_err;
+                    }
+                }
+                break;
+                insert_err:
+                if (new_node) {
+                    tredit_node_cleanup(new_node);
+                    free(new_node);
+                }
+                goto err;
+            }
+            case 'r': {
+                if (node->tag != TREDIT_NODE_TAG_ARRAY) {
+                    fprintf(outfile, "Can only remove elements of an array\n");
+                    continue;
+                }
+                if (!selected_node) {
+                    fprintf(outfile, "No selected node\n");
+                    continue;
+                }
+
+                /* TODO: instead of just nulling copied_node, let's first
+                check whether it would be removed...
+                Requires a way to recursively walk a node tree, though. */
+                copied_node = NULL;
+
+                /* TODO: remove selected node */
+                break;
+            }
+            case '+':
+            case '-':
+            case '0': {
+                if (!selected_node) {
+                    fprintf(outfile, "No selected node\n");
+                } else if (selected_node->tag != TREDIT_NODE_TAG_INTEGER) {
+                    fprintf(outfile, "Can only use [%c] with integer nodes\n", c);
+                } else if (c == '+') {
+                    selected_node->u.i++; /* TODO: min/max/wrap */
+                } else if (c == '-') {
+                    selected_node->u.i--; /* TODO: min/max/wrap */
+                } else if (c == '0') {
+                    selected_node->u.i = 0; /* TODO: min/max check */
                 }
                 break;
             }
@@ -182,6 +341,7 @@ end:
         struct tredit_stack_elem *stack_elem = stack->elems[i];
         free(stack_elem);
     }
+    ptr_array_cleanup(stack);
     return err;
 }
 
@@ -225,7 +385,7 @@ static int parse(
             fprintf(stderr, "Couldn't find node: %s\n", edit_node_name);
             return 1;
         }
-        if (edit(node, stdin, stderr)) return 1;
+        if (edit(node, parser.types, stdin, stderr)) return 1;
     }
 
     /* Cleanup types */

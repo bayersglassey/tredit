@@ -44,7 +44,7 @@ static struct stringstore_entry *_stringstore_add_entry(struct stringstore *stor
         return NULL;
     }
     entry->data = data;
-    if (ptr_array_add(&store->entries, entry)) {
+    if (ptr_array_append(&store->entries, entry)) {
         free(entry);
         fprintf(stderr, "Couldn't add entry to store %p with data: \"%s\"\n",
             store,

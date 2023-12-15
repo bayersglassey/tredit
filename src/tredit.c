@@ -60,7 +60,7 @@ int type_dereference(struct tredit_type *type, struct ptr_map *types, struct tre
                 return 1;
             }
             type = ptr_map_get(types, type->u.ref_name);
-        } else if(type->tag == TREDIT_NODE_TAG_REF) {
+        } else if (type->tag == TREDIT_NODE_TAG_REF) {
             if (type->optional) optional = true;
             if (type->weak) weak = true;
             type = type->u.child_type;
@@ -91,13 +91,19 @@ int tredit_node_create_default(struct tredit_type *type, struct ptr_map *types, 
     /* Dereference type to one which can actually be used as a node type */
     struct tredit_type *underlying_type;
     bool optional;
-    if (type_dereference(type, types, &underlying_type, &optional, NULL)) return 1;
+    bool weak;
+    if (type_dereference(type, types, &underlying_type, &optional, &weak)) return 1;
 
     /* NOTE: for the rest of this function, errors should be handled
     with `goto err` */
     struct tredit_node *node = NULL;
 
-    if(!underlying_type || optional) {
+    if (weak) {
+        fprintf(stderr, "%s: Weak references have no default value\n", __func__);
+        goto err;
+    }
+
+    if (!underlying_type || optional) {
         /* Default value for "any" or optional type is null */
         node = tredit_node_create(TREDIT_NODE_TAG_NULL, type);
         if (!node) goto err;
@@ -141,7 +147,7 @@ int tredit_node_create_default(struct tredit_type *type, struct ptr_map *types, 
                     be done with `goto elem_err` */
                     {
                         if (tredit_node_create_default(elem_type, types, &elem_node)) goto elem_err;
-                        if (ptr_array_add(&node->u.children, elem_node)) goto elem_err;
+                        if (ptr_array_append(&node->u.children, elem_node)) goto elem_err;
                     }
                     continue;
                     elem_err:
@@ -323,7 +329,7 @@ void tredit_node_print(FILE *file, struct tredit_node *node, int depth) {
             for (int i = 0; i < node->u.fields.entries.len; i++) {
                 struct tredit_node *subnode = ptr_map_get_i(&node->u.fields, i);
                 const char *name = ptr_map_get_name_i(&node->u.fields, i);
-                if(is_inline) {
+                if (is_inline) {
                     if (first) first = false;
                     else fputc(' ', file);
                     fprintf(file, "%s:", name);
@@ -346,7 +352,7 @@ void tredit_node_print(FILE *file, struct tredit_node *node, int depth) {
             bool first = true;
             for (int i = 0; i < node->u.children.len; i++) {
                 struct tredit_node *subnode = node->u.children.elems[i];
-                if(is_inline) {
+                if (is_inline) {
                     if (first) first = false;
                     else fputc(' ', file);
                 } else {

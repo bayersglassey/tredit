@@ -64,7 +64,7 @@ int ptr_map_set(struct ptr_map *map, const char *name, void *value) {
     }
     entry->name = name;
     entry->value = value;
-    if (ptr_array_add(&map->entries, entry)) {
+    if (ptr_array_append(&map->entries, entry)) {
         free(entry);
         fprintf(stderr, "Couldn't add entry with name \"%s\" to map %p\n",
             name, map);

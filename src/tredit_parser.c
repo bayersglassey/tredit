@@ -493,7 +493,7 @@ static int _parser_get_node(struct parser *parser, struct tredit_node **node_ptr
                 /* NOTE: all error handling within this block should be
                 done with `goto elem_err` */
                 if (_parser_get_node(parser, &elem_node, elem_type)) goto elem_err;
-                if (ptr_array_add(&node->u.children, elem_node)) goto elem_err;
+                if (ptr_array_append(&node->u.children, elem_node)) goto elem_err;
             }
             if (parser->verbose) {
                 lexer_info(stderr, lexer);

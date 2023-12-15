@@ -64,7 +64,7 @@ struct tredit_node {
 
 
 struct tredit_stack_elem {
-    struct tredit_node *node;
+    struct tredit_node *node; /* weakref */
 
     /* Index of selected child (array element or object field).
     The child node should be the next one down in the stack. */
