@@ -7,6 +7,9 @@
 #include "tredit_parser.h"
 
 
+static int _parser_get_type(struct parser *parser, struct tredit_type **type_ptr);
+
+
 static int _parser_next(struct parser *parser) {
     struct lexer *lexer = parser->lexer;
     if (lexer_next(lexer)) {
@@ -186,6 +189,48 @@ static int _parser_parse_params(struct parser *parser, struct tredit_type *type)
 }
 
 
+static int _parser_get_typedef(struct parser *parser, const char **name_ptr, struct tredit_type **type_ptr) {
+    struct lexer *lexer = parser->lexer;
+    if (parser->verbose) {
+        lexer_info(stderr, lexer);
+        fprintf(stderr, "Parsing a type definition...\n");
+    }
+    const char *name;
+    struct tredit_type *type = NULL;
+    if (_parser_get_name(parser, &name)) return 1;
+    if (ptr_map_has(parser->types, name)) {
+        lexer_info(stderr, lexer);
+        fprintf(stderr, "Redefinition of type '%s'\n",
+            name);
+        return 1;
+    }
+    {
+        /* NOTE: all error handling within this block should be
+        done with `goto type_err` */
+        if (_parser_next(parser)) goto type_err;
+        if (_parser_get_type(parser, &type)) goto type_err;
+        if (ptr_map_set(parser->types, name, type)) goto type_err;
+    }
+    if (parser->verbose) {
+        lexer_info(stderr, lexer);
+        fprintf(stderr, "Parsed a type definition '%s'\n",
+            name);
+    }
+    if (name_ptr) *name_ptr = name;
+    if (type_ptr) *type_ptr = type;
+    return 0;
+type_err:
+    lexer_info(stderr, lexer);
+    fprintf(stderr, "Error while parsing a type definition '%s'\n",
+        name);
+    if (type) {
+        tredit_type_cleanup(type);
+        free(type);
+    }
+    return 1;
+}
+
+
 static int _parser_get_type(struct parser *parser, struct tredit_type **type_ptr) {
     struct lexer *lexer = parser->lexer;
     struct tredit_type *type = NULL;
@@ -306,6 +351,15 @@ static int _parser_get_type(struct parser *parser, struct tredit_type **type_ptr
         }
         if (_parser_get_name(parser, &type->u.ref_name)) goto err;
         if (_parser_next(parser)) goto err;
+    } else if (lexer_token_equals(lexer, "type")) {
+        /* Parse a typedef/typeref */
+        if (_parser_next(parser)) goto err;
+        const char *type_name;
+        if (_parser_get_typedef(parser, &type_name, NULL)) goto err;
+        /* Create typeref */
+        type = tredit_type_create(TREDIT_NODE_TAG_TYPEREF);
+        if (!type) goto err;
+        type->u.ref_name = type_name;
     } else if (lexer_token_equals(lexer, "ref")) {
         /* Parse a ref */
         type = tredit_type_create(TREDIT_NODE_TAG_REF);
@@ -622,41 +676,7 @@ int parser_parse(struct parser *parser) {
     while (!lexer_done(lexer)) {
         if (lexer_token_equals(lexer, "type")) {
             if (_parser_next(parser)) return 1;
-            if (parser->verbose) {
-                lexer_info(stderr, lexer);
-                fprintf(stderr, "Parsing a type definition...\n");
-            }
-            const char *name;
-            struct tredit_type *type = NULL;
-            if (_parser_get_name(parser, &name)) return 1;
-            if (ptr_map_has(parser->types, name)) {
-                lexer_info(stderr, lexer);
-                fprintf(stderr, "Redefinition of type '%s'\n",
-                    name);
-                return 1;
-            }
-            {
-                /* NOTE: all error handling within this block should be
-                done with `goto type_err` */
-                if (_parser_next(parser)) goto type_err;
-                if (_parser_get_type(parser, &type)) goto type_err;
-                if (ptr_map_set(parser->types, name, type)) goto type_err;
-            }
-            if (parser->verbose) {
-                lexer_info(stderr, lexer);
-                fprintf(stderr, "Parsed a type definition '%s'\n",
-                    name);
-            }
-            continue;
-            type_err:
-            lexer_info(stderr, lexer);
-            fprintf(stderr, "Error while parsing a type definition '%s'\n",
-                name);
-            if (type) {
-                tredit_type_cleanup(type);
-                free(type);
-            }
-            return 1;
+            if (_parser_get_typedef(parser, NULL, NULL)) return 1;
         } else if (lexer_token_equals(lexer, "node")) {
             if (_parser_next(parser)) return 1;
             if (parser->verbose) {

@@ -4,31 +4,27 @@
 
 type palette {
     filename: string()
-    keyframes: array() @keyframe
-}
-
-type keyframe {
-    frame_i: int(min=0)
-    transformations: array() @transformation
-}
-
-type transformation {
-    transform: {
-        target: object(inline=true) {
-            r: int(min=0 max=255)
-            g: int(min=0 max=255)
-            b: int(min=0 max=255)
+    keyframes: array() type palette_keyframe {
+        frame_i: int(min=0)
+        transformations: array() type palette_transformation {
+            transform: type palette_transformation_transform {
+                target: object(inline=true) {
+                    r: int(min=0 max=255)
+                    g: int(min=0 max=255)
+                    b: int(min=0 max=255)
+                }
+                amount: object(inline=true) {
+                    r: int(min=0 max=255)
+                    g: int(min=0 max=255)
+                    b: int(min=0 max=255)
+                }
+            }
+            filter: type palette_transformation_filter {
+                hue: array(inline=true len=16) bool(bit=true)
+                lum: array(inline=true len=4) bool(bit=true)
+                dir: array(inline=true len=4) bool(bit=true default=true)
+            }
         }
-        amount: object(inline=true) {
-            r: int(min=0 max=255)
-            g: int(min=0 max=255)
-            b: int(min=0 max=255)
-        }
-    }
-    filter: {
-        hue: array(inline=true len=16) bool(bit=true)
-        lum: array(inline=true len=4) bool(bit=true)
-        dir: array(inline=true len=4) bool(bit=true default=true)
     }
 }
 
