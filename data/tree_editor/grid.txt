@@ -10,14 +10,14 @@ type location {
 }
 
 type gridlocation {
-    grid: @grid
+    grid: ref(weak=true) @grid
     loc: @location
 }
 
 type gridpair {
     w: int()
     h: int()
-    grid1: @grid
+    grid1: ref() @grid
     grid2: ref(optional=true) @grid
 }
 
@@ -30,8 +30,8 @@ type grid {
 }
 
 type tile {
-    i: int()
-    objects: array() @object
+    i: int() # index into tileset->images, or -1 for a hole
+    objects: array() ref(weak=true) @object
 }
 
 type edge {
@@ -39,8 +39,8 @@ type edge {
 }
 
 type connection {
-    grid1: @grid
-    grid2: @grid
+    grid1: ref(weak=true) @grid
+    grid2: ref(weak=true) @grid
     loc: @location
 }
 

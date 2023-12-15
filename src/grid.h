@@ -30,7 +30,7 @@ struct location {
 
 
 struct gridlocation {
-    struct grid *grid;
+    struct grid *grid; /* weakref */
     struct location loc;
 };
 
@@ -64,8 +64,8 @@ struct edge {
 
 
 struct connection {
-    struct grid *grid1;
-    struct grid *grid2;
+    struct grid *grid1; /* weakref */
+    struct grid *grid2; /* weakref */
     struct location loc;
 };
 
