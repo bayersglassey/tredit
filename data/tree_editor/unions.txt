@@ -1,0 +1,14 @@
+
+type T union(inline=true) {
+    i: int()
+    b: bool()
+    o: {
+        x: int()
+    }
+}
+
+node x @T union {i: 3}
+node y @T union {b: true}
+node z @T union {o: {x: 99}}
+
+node anon any union {o: {x: 99}}

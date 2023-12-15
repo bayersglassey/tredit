@@ -10,7 +10,7 @@
 const char *tredit_node_tag_names[TREDIT_NODE_TAGS] = { TREDIT_NODE_TAG_NAMES };
 
 
-struct tredit_type *tredit_type_create(enum tredit_node_tag tag) {
+struct tredit_type *tredit_type_create(enum tredit_node_tag tag, struct ptr_map *types) {
     struct tredit_type *type = calloc(1, sizeof(*type));
     if (!type) {
         perror(__func__);
@@ -19,6 +19,7 @@ struct tredit_type *tredit_type_create(enum tredit_node_tag tag) {
         return NULL;
     }
     type->tag = tag;
+    type->types = types;
     type->min = INT_MIN;
     type->max = INT_MAX;
     type->len = -1;
@@ -40,7 +41,7 @@ struct tredit_node *tredit_node_create(enum tredit_node_tag tag, struct tredit_t
 }
 
 
-int type_dereference(struct tredit_type *type, struct ptr_map *types, struct tredit_type **type_ptr, bool *optional_ptr, bool *weak_ptr) {
+int tredit_type_dereference(struct tredit_type *type, struct tredit_type **type_ptr, bool *optional_ptr, bool *weak_ptr) {
     bool optional = false;
     bool weak = false;
     while (1) {
@@ -53,13 +54,13 @@ int type_dereference(struct tredit_type *type, struct ptr_map *types, struct tre
                 fprintf(stderr, "%s: Can't find unnamed type definition\n",
                     __func__);
                 return 1;
-            } else if (!ptr_map_has(types, type->u.ref_name)) {
+            } else if (!ptr_map_has(type->types, type->u.ref_name)) {
                 fprintf(stderr, "%s: Can't find type definition '%s'\n",
                     __func__,
                     type->u.ref_name);
                 return 1;
             }
-            type = ptr_map_get(types, type->u.ref_name);
+            type = ptr_map_get(type->types, type->u.ref_name);
         } else if (type->tag == TREDIT_NODE_TAG_REF) {
             if (type->optional) optional = true;
             if (type->weak) weak = true;
@@ -75,24 +76,34 @@ int type_dereference(struct tredit_type *type, struct ptr_map *types, struct tre
 }
 
 
+struct tredit_type *tredit_type_deref(struct tredit_type *type) {
+    /* Slightly easier to call, but less powerful, wrapper around
+    tredit_type_dereference */
+    if (tredit_type_dereference(type, &type, NULL, NULL)) {
+        return NULL;
+    }
+    return type;
+}
+
+
 bool tredit_node_matches_dereferenced_type(struct tredit_node *node, struct tredit_type *type, bool optional) {
     return !type || (node->tag == type->tag) || (node->tag == TREDIT_NODE_TAG_NULL && optional);
 }
 
-bool tredit_node_matches_type(struct tredit_node *node, struct tredit_type *type, struct ptr_map *types) {
+bool tredit_node_matches_type(struct tredit_node *node, struct tredit_type *type) {
     bool optional;
-    if (!type_dereference(type, types, &type, &optional, NULL)) return false;
+    if (!tredit_type_dereference(type, &type, &optional, NULL)) return false;
     return tredit_node_matches_dereferenced_type(node, type, optional);
 }
 
 
-int tredit_node_create_default(struct tredit_type *type, struct ptr_map *types, struct tredit_node **node_ptr) {
+int tredit_node_create_default(struct tredit_type *type, struct tredit_node **node_ptr) {
 
     /* Dereference type to one which can actually be used as a node type */
     struct tredit_type *underlying_type;
     bool optional;
     bool weak;
-    if (type_dereference(type, types, &underlying_type, &optional, &weak)) return 1;
+    if (tredit_type_dereference(type, &underlying_type, &optional, &weak)) return 1;
 
     /* NOTE: for the rest of this function, errors should be handled
     with `goto err` */
@@ -123,7 +134,7 @@ int tredit_node_create_default(struct tredit_type *type, struct ptr_map *types, 
                 /* NOTE: error handling within the following block should
                 be done with `goto field_err` */
                 {
-                    if (tredit_node_create_default(field_type, types, &field_node)) goto field_err;
+                    if (tredit_node_create_default(field_type, &field_node)) goto field_err;
                     if (ptr_map_set(&node->u.fields, field_name, field_node)) goto field_err;
                 }
                 continue;
@@ -146,7 +157,7 @@ int tredit_node_create_default(struct tredit_type *type, struct ptr_map *types, 
                     /* NOTE: error handling within the following block should
                     be done with `goto elem_err` */
                     {
-                        if (tredit_node_create_default(elem_type, types, &elem_node)) goto elem_err;
+                        if (tredit_node_create_default(elem_type, &elem_node)) goto elem_err;
                         if (ptr_array_append(&node->u.children, elem_node)) goto elem_err;
                     }
                     continue;
@@ -276,7 +287,8 @@ void tredit_type_print(FILE *file, struct tredit_type *type, int depth) {
             fputs(tredit_node_tag_names[type->tag], file);
             _print_params(file, type);
         } break;
-        case TREDIT_NODE_TAG_OBJECT: {
+        case TREDIT_NODE_TAG_OBJECT:
+        case TREDIT_NODE_TAG_UNION: {
             fputs(tredit_node_tag_names[type->tag], file);
             _print_params(file, type);
             fputs(" {", file);
@@ -317,14 +329,21 @@ void tredit_type_print(FILE *file, struct tredit_type *type, int depth) {
 
 void tredit_node_print(FILE *file, struct tredit_node *node, int depth) {
     if (!node) {
-        fputs("null", file);
+        fputs("NULL", file);
         return;
     }
     struct tredit_type *type = node->type;
+    struct tredit_type *underlying_type;
+    if (tredit_type_dereference(type, &underlying_type, NULL, NULL)) {
+        /* We're just printing, so better to print even typerefs
+        which can't be dereferenced properly, might come in handy while
+        debugging someday... */
+        underlying_type = NULL;
+    }
     switch (node->tag) {
         case TREDIT_NODE_TAG_OBJECT: {
             fputc('{', file);
-            bool is_inline = type && type->is_inline;
+            bool is_inline = underlying_type && underlying_type->is_inline;
             bool first = true;
             for (int i = 0; i < node->u.fields.entries.len; i++) {
                 struct tredit_node *subnode = ptr_map_get_i(&node->u.fields, i);
@@ -348,7 +367,7 @@ void tredit_node_print(FILE *file, struct tredit_node *node, int depth) {
         } break;
         case TREDIT_NODE_TAG_ARRAY: {
             fputc('[', file);
-            bool is_inline = type && type->is_inline;
+            bool is_inline = underlying_type && underlying_type->is_inline;
             bool first = true;
             for (int i = 0; i < node->u.children.len; i++) {
                 struct tredit_node *subnode = node->u.children.elems[i];
@@ -367,6 +386,27 @@ void tredit_node_print(FILE *file, struct tredit_node *node, int depth) {
             }
             fputc(']', file);
         } break;
+        case TREDIT_NODE_TAG_UNION: {
+            fputs("union {", file);
+            bool is_inline = underlying_type && underlying_type->is_inline;
+            {
+                struct tredit_node *subnode = node->u.u.child;
+                const char *name = node->u.u.tag;
+                if (is_inline) {
+                    fprintf(file, "%s:", name);
+                } else {
+                    fputc('\n', file);
+                    _print_spaces(file, depth + 4);
+                    fprintf(file, "%s: ", name);
+                }
+                tredit_node_print(file, subnode, is_inline? depth: depth + 4);
+            }
+            if (!is_inline) {
+                fputc('\n', file);
+                _print_spaces(file, depth);
+            }
+            fputc('}', file);
+        } break;
         case TREDIT_NODE_TAG_STRING: {
             fprintf(file, "\"%s\"", node->u.s? node->u.s: "");
         } break;
@@ -374,7 +414,7 @@ void tredit_node_print(FILE *file, struct tredit_node *node, int depth) {
             fprintf(file, "%i", node->u.i);
         } break;
         case TREDIT_NODE_TAG_BOOLEAN: {
-            if (type && type->bit) fputs(node->u.b? "1": "0", file);
+            if (underlying_type && underlying_type->bit) fputs(node->u.b? "1": "0", file);
             else fputs(node->u.b? "true": "false", file);
         } break;
         case TREDIT_NODE_TAG_NULL: {
@@ -388,7 +428,8 @@ void tredit_node_print(FILE *file, struct tredit_node *node, int depth) {
 void tredit_type_cleanup(struct tredit_type *type) {
     if (!type) return;
     switch (type->tag) {
-        case TREDIT_NODE_TAG_OBJECT: {
+        case TREDIT_NODE_TAG_OBJECT:
+        case TREDIT_NODE_TAG_UNION: {
             for (int i = 0; i < type->u.fields.entries.len; i++) {
                 struct tredit_type *subtype = ptr_map_get_i(&type->u.fields, i);
                 tredit_type_cleanup(subtype);
@@ -434,6 +475,10 @@ void tredit_node_cleanup(struct tredit_node *node) {
         } break;
         case TREDIT_NODE_TAG_STRING: {
             free(node->u.s);
+        } break;
+        case TREDIT_NODE_TAG_UNION: {
+            tredit_node_cleanup(node->u.u.child);
+            free(node->u.u.child);
         } break;
         default: break;
     }

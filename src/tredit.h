@@ -14,6 +14,7 @@ enum tredit_node_tag {
     TREDIT_NODE_TAG_INTEGER,
     TREDIT_NODE_TAG_BOOLEAN,
     TREDIT_NODE_TAG_STRING,
+    TREDIT_NODE_TAG_UNION,
     TREDIT_NODE_TAG_NULL, /* only used by struct tredit_node, not tredit_type */
     TREDIT_NODE_TAG_REF, /* only used by struct tredit_type, not struct tredit_node */
     TREDIT_NODE_TAGS
@@ -22,11 +23,14 @@ enum tredit_node_tag {
 
 const char *tredit_node_tag_names[TREDIT_NODE_TAGS];
 #define TREDIT_NODE_TAG_NAMES \
-    "typeref", "array", "object", "int", "bool", "string", "null", "ref"
+    "typeref", "array", "object", "int", "bool", "string", "union", "null", "ref"
 
 
 struct tredit_type {
     int tag; /* enum tredit_node_tag */
+    struct ptr_map *types; /* struct tredit_type, used for dereferencing */
+
+    /* Params: */
     int min; /* if INT_MIN, no minimum value */
     int max; /* if INT_MAX, no maximum value */
     int len; /* for array, if >= 0, locks children length */
@@ -37,6 +41,8 @@ struct tredit_type {
     bool is_inline; /* array/object should be printed "inline", not indented */
     bool optional; /* if true, this type is an optional pointer to u.child_type */
     bool weak; /* if true, this type is a weakref to u.child_type */
+
+    /* Data: */
     union {
         const char *s; /* default string value (NULL means empty string) */
         int i; /* default integer value */
@@ -58,6 +64,10 @@ struct tredit_node {
         char *s; /* owned; NULL means empty string */
         struct ptr_map fields; /* struct tredit_node */
         struct ptr_array children; /* struct tredit_node */
+        struct {
+            const char *tag;
+            struct tredit_node *child;
+        } u;
     } u;
     int selected; /* index into fields/children */
 };
@@ -72,12 +82,13 @@ struct tredit_stack_elem {
 };
 
 
-struct tredit_type *tredit_type_create(enum tredit_node_tag tag);
+struct tredit_type *tredit_type_create(enum tredit_node_tag tag, struct ptr_map *types);
 struct tredit_node *tredit_node_create(enum tredit_node_tag tag, struct tredit_type *type);
-int type_dereference(struct tredit_type *type, struct ptr_map *types, struct tredit_type **type_ptr, bool *optional_ptr, bool *weak_ptr);
+int tredit_type_dereference(struct tredit_type *type, struct tredit_type **type_ptr, bool *optional_ptr, bool *weak_ptr);
+struct tredit_type *tredit_type_deref(struct tredit_type *type);
 bool tredit_node_matches_dereferenced_type(struct tredit_node *node, struct tredit_type *type, bool optional);
-bool tredit_node_matches_type(struct tredit_node *node, struct tredit_type *type, struct ptr_map *types);
-int tredit_node_create_default(struct tredit_type *type, struct ptr_map *types, struct tredit_node **node_ptr);
+bool tredit_node_matches_type(struct tredit_node *node, struct tredit_type *type);
+int tredit_node_create_default(struct tredit_type *type, struct tredit_node **node_ptr);
 
 void tredit_type_print(FILE *file, struct tredit_type *type, int depth);
 void tredit_node_print(FILE *file, struct tredit_node *node, int depth);

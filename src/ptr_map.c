@@ -8,7 +8,7 @@
 static struct ptr_map_entry *ptr_map_get_entry(struct ptr_map *map, const char *name) {
     for (int i = 0; i < map->entries.len; i++) {
         struct ptr_map_entry *entry = map->entries.elems[i];
-        if (!strcmp(entry->name, name)) return entry;
+        if (entry->name == name || !strcmp(entry->name, name)) return entry;
     }
     return NULL;
 }
@@ -19,6 +19,14 @@ void ptr_map_cleanup(struct ptr_map *map) {
         free(entry);
     }
     ptr_array_cleanup(&map->entries);
+}
+
+int ptr_map_index(struct ptr_map *map, const char *name) {
+    for (int i = 0; i < map->entries.len; i++) {
+        struct ptr_map_entry *entry = map->entries.elems[i];
+        if (entry->name == name || !strcmp(entry->name, name)) return i;
+    }
+    return -1;
 }
 
 bool ptr_map_has(struct ptr_map *map, const char *name) {
