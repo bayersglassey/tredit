@@ -1,0 +1,33 @@
+()
+union {
+    i: EMPTY
+  + b: true
+    o: EMPTY
+}
+> ()
+union {
+    i: EMPTY
+  + b: false
+    o: EMPTY
+}
+> Can only enter nodes of type array or object
+()
+union {
+    i: EMPTY
+  + b: false
+    o: EMPTY
+}
+> ()
+union {
+    i: EMPTY
+    b: false
+  + o: EMPTY
+}
+> No selected node
+()
+union {
+    i: EMPTY
+    b: false
+  + o: EMPTY
+}
+> 

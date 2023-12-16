@@ -1,0 +1,6 @@
+type T ref(optional=true) int()
+node x @T 3
+node y @T null
+node y2 @T null
+node z any null
+node z2 any null

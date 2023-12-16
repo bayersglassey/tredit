@@ -1,0 +1,3 @@
+print_example bin/tredittool -f data/tredit/example.txt -p
+edit_union echo "+ede" | bin/tredittool -f data/tredit/unions.txt -e y
+edit_palettes echo "ibedeiadedeibeee" | bin/tredittool -f data/tredit/palettes.txt -e palettes

@@ -1,0 +1,67 @@
+()
+[
+  + 0: { ... }
+]
+> ()
+[
+    0: { ... }
+  + 1: { ... }
+]
+> (.1)
+{
+  + filename: "fake filename lol"
+    keyframes: [ ... ]
+}
+> (.1)
+{
+    filename: "fake filename lol"
+  + keyframes: [ ... ]
+}
+> (.1.keyframes)
+[
+  + 0: { ... }
+]
+> (.1.keyframes)
+[
+  + 0: { ... }
+    1: { ... }
+]
+> (.1.keyframes)
+[
+    0: { ... }
+  + 1: { ... }
+]
+> (.1.keyframes.1)
+{
+  + frame_i: 0
+    transformations: []
+}
+> (.1.keyframes.1)
+{
+    frame_i: 0
+  + transformations: []
+}
+> (.1.keyframes.1.transformations)
+[
+]
+> (.1.keyframes.1.transformations)
+[
+  + 0: { ... }
+]
+> (.1.keyframes.1.transformations.0)
+{
+  + transform: { ... }
+    filter: { ... }
+}
+> (.1.keyframes.1.transformations.0.transform)
+{
+  + target: {r:0 g:0 b:0}
+    amount: {r:0 g:0 b:0}
+}
+> (.1.keyframes.1.transformations.0.transform.target)
+{
+  + r: 0
+    g: 0
+    b: 0
+}
+> 
