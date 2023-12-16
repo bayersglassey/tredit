@@ -73,15 +73,6 @@ struct tredit_node {
 };
 
 
-struct tredit_stack_elem {
-    struct tredit_node *node; /* weakref */
-
-    /* Index of selected child (array element or object field).
-    The child node should be the next one down in the stack. */
-    int selected_i;
-};
-
-
 struct tredit_type *tredit_type_create(enum tredit_node_tag tag, struct ptr_map *types);
 struct tredit_node *tredit_node_create(enum tredit_node_tag tag, struct tredit_type *type);
 int tredit_type_dereference(struct tredit_type *type, struct tredit_type **type_ptr, bool *optional_ptr, bool *weak_ptr);
