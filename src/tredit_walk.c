@@ -10,7 +10,7 @@
 }
 
 
-int tredit_type_walk(struct tredit_type *type, struct tredit_type *parent, int i, const char *name, int depth, tredit_type_walk_func func, void *data) {
+int tredit_type_walk(struct tredit_type *type, struct tredit_type *parent, int i, const char *name, int depth, tredit_type_walk_func *func, void *data) {
     if (!type) return 0;
     _CALL(func(type, parent, i, name, depth, data))
     switch (type->tag) {
@@ -34,7 +34,7 @@ int tredit_type_walk(struct tredit_type *type, struct tredit_type *parent, int i
 }
 
 
-int tredit_node_walk(struct tredit_node *node, struct tredit_node *parent, int i, const char *name, int depth, tredit_node_walk_func func, void *data) {
+int tredit_node_walk(struct tredit_node *node, struct tredit_node *parent, int i, const char *name, int depth, tredit_node_walk_func *func, void *data) {
     if (!node) return 0;
     _CALL(func(node, parent, i, name, depth, data))
     switch (node->tag) {

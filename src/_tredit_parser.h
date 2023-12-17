@@ -1,10 +1,7 @@
 #ifndef _TREDIT_PARSER_H_
 #define _TREDIT_PARSER_H_
 
-#include "tredit.h"
-#include "lexer.h"
-#include "ptr_map.h"
-#include "stringstore.h"
+/* This file is included for you by tredit.h */
 
 
 struct parser {

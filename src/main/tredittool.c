@@ -4,7 +4,6 @@
 #include <stdbool.h>
 
 #include "../tredit.h"
-#include "../tredit_parser.h"
 #include "../tredit_editor.h"
 
 
@@ -33,6 +32,7 @@ static void print_help(FILE *file) {
 }
 
 
+static tredit_type_walk_func _print_type;
 static int _print_type(struct tredit_type *type, struct tredit_type *parent, int i, const char *name, int depth, void *data) {
     /* For use with tredit_type_walk */
     for (int j = 0; j < depth; j++) fputs("  ", stdout);
@@ -43,6 +43,7 @@ static int _print_type(struct tredit_type *type, struct tredit_type *parent, int
 }
 
 
+static tredit_node_walk_func _print_node;
 static int _print_node(struct tredit_node *node, struct tredit_node *parent, int i, const char *name, int depth, void *data) {
     /* For use with tredit_node_walk */
     for (int j = 0; j < depth; j++) fputs("  ", stdout);
@@ -188,15 +189,6 @@ int main(int n_args, char **args) {
             if (tredit_editor(node, parser->types, stdin, stdout)) return 1;
         }
 
-        /* Cleanup types */
-        for (int i = 0; i < types.entries.len; i++) {
-            const char *name = ptr_map_get_name_i(&types, i);
-            struct tredit_type *type = ptr_map_get_i(&types, i);
-            tredit_type_cleanup(type);
-            free(type);
-        }
-        ptr_map_cleanup(&types);
-
         /* Cleanup nodes */
         for (int i = 0; i < nodes.entries.len; i++) {
             const char *name = ptr_map_get_name_i(&nodes, i);
@@ -209,6 +201,18 @@ int main(int n_args, char **args) {
             free(type);
         }
         ptr_map_cleanup(&nodes);
+
+        /* Cleanup types */
+        /* NOTE: this needs to happen *after* nodes are cleaned up, because
+        cleaning up nodes may involve checking their types!
+        E.g. weakrefs are not cleaned up. */
+        for (int i = 0; i < types.entries.len; i++) {
+            const char *name = ptr_map_get_name_i(&types, i);
+            struct tredit_type *type = ptr_map_get_i(&types, i);
+            tredit_type_cleanup(type);
+            free(type);
+        }
+        ptr_map_cleanup(&types);
 
         stringstore_cleanup(&stringstore);
     }

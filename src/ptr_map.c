@@ -43,6 +43,11 @@ void *ptr_map_get_i(struct ptr_map *map, int i) {
     return entry->value;
 }
 
+void ptr_map_set_i(struct ptr_map *map, int i, void *value) {
+    struct ptr_map_entry *entry = map->entries.elems[i];
+    entry->value = value;
+}
+
 const char *ptr_map_get_name_i(struct ptr_map *map, int i) {
     struct ptr_map_entry *entry = map->entries.elems[i];
     return entry->name;

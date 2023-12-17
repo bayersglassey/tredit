@@ -4,7 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "tredit_parser.h"
+#include "tredit.h"
 
 
 static int _parser_get_type(struct parser *parser, struct tredit_type **type_ptr);

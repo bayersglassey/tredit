@@ -79,7 +79,7 @@ int tredit_type_dereference(struct tredit_type *type, struct tredit_type **type_
             break;
         }
     }
-    *type_ptr = type;
+    if (type_ptr) *type_ptr = type;
     if (optional_ptr) *optional_ptr = optional;
     if (weak_ptr) *weak_ptr = weak;
     return 0;
@@ -96,14 +96,32 @@ struct tredit_type *tredit_type_deref(struct tredit_type *type) {
 }
 
 
+bool tredit_type_optional(struct tredit_type *type) {
+    bool optional;
+    if (tredit_type_dereference(type, NULL, &optional, NULL)) {
+        /* Error!.. nothing we can do to handle it, so return default value */
+        return false;
+    }
+    return optional;
+}
+
+
+bool tredit_type_weak(struct tredit_type *type) {
+    bool weak;
+    if (tredit_type_dereference(type, NULL, NULL, &weak)) {
+        /* Error!.. nothing we can do to handle it, so return default value */
+        return false;
+    }
+    return weak;
+}
+
+
 bool tredit_node_matches_dereferenced_type(struct tredit_node *node, struct tredit_type *type, bool optional) {
     return !type || (node->tag == type->tag) || (node->tag == TREDIT_NODE_TAG_NULL && optional);
 }
 
 bool tredit_node_matches_type(struct tredit_node *node, struct tredit_type *type) {
-    bool optional;
-    if (!tredit_type_dereference(type, &type, &optional, NULL)) return false;
-    return tredit_node_matches_dereferenced_type(node, type, optional);
+    return tredit_node_matches_dereferenced_type(node, type, tredit_type_optional(type));
 }
 
 
@@ -466,6 +484,10 @@ void tredit_type_cleanup(struct tredit_type *type) {
 
 void tredit_node_cleanup(struct tredit_node *node) {
     if (!node) return;
+    if (tredit_type_weak(node->type)) {
+        /* Weakrefs are not owned, and should therefore not be cleaned up! */
+        return;
+    }
     switch (node->tag) {
         case TREDIT_NODE_TAG_OBJECT: {
             for (int i = 0; i < node->u.fields.entries.len; i++) {

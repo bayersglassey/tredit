@@ -1,10 +1,13 @@
 #ifndef _TREDIT_C_
 #define _TREDIT_C_
 
+#include <stddef.h>
 #include <stdbool.h>
 
 #include "ptr_array.h"
 #include "ptr_map.h"
+#include "lexer.h"
+#include "stringstore.h"
 
 
 enum tredit_node_tag {
@@ -73,20 +76,6 @@ struct tredit_node {
 };
 
 
-struct tredit_walk_step {
-    void *target; /* the value of walk->target when this step was created */
-    int i; /* Current element/field of target */
-};
-
-
-struct tredit_walk {
-    void *root; /* struct tredit_type/tredit_node */
-    void *target; /* struct tredit_type/tredit_node */
-    struct ptr_array steps; /* struct tredit_walk_step */
-    bool done;
-};
-
-
 const char *tredit_type_tag(struct tredit_type *type);
 const char *tredit_node_tag(struct tredit_node *node);
 
@@ -94,32 +83,20 @@ struct tredit_type *tredit_type_create(enum tredit_node_tag tag, struct ptr_map 
 struct tredit_node *tredit_node_create(enum tredit_node_tag tag, struct tredit_type *type);
 int tredit_type_dereference(struct tredit_type *type, struct tredit_type **type_ptr, bool *optional_ptr, bool *weak_ptr);
 struct tredit_type *tredit_type_deref(struct tredit_type *type);
+bool tredit_type_optional(struct tredit_type *type);
+bool tredit_type_weak(struct tredit_type *type);
 bool tredit_node_matches_dereferenced_type(struct tredit_node *node, struct tredit_type *type, bool optional);
 bool tredit_node_matches_type(struct tredit_node *node, struct tredit_type *type);
 int tredit_node_create_default(struct tredit_type *type, struct tredit_node **node_ptr);
-
-/* These walk_func types represent functions called on each recursive step
-of a type/node walk.
-The meanings of the parameters are:
-    parent: parent of this type/node
-    name: field name of this type/node within parent (or NULL)
-    i: field/element index of the type/node within parent (or -1)
-    depth: depth of this type/node from the root
-    data: arbitrary data specific to this func
-The accepted return values are:
-    0 = continue the walk
-    1 = error
-    2 = end the walk early
-*/
-typedef int (*tredit_type_walk_func)(struct tredit_type *, struct tredit_type *parent, int i, const char *name, int depth, void *);
-typedef int (*tredit_node_walk_func)(struct tredit_node *, struct tredit_node *parent, int i, const char *name, int depth, void *);
-int tredit_type_walk(struct tredit_type *type, struct tredit_type *parent, int i, const char *name, int depth, tredit_type_walk_func func, void *data);
-int tredit_node_walk(struct tredit_node *node, struct tredit_node *parent, int i, const char *name, int depth, tredit_node_walk_func func, void *data);
 
 void tredit_type_print(FILE *file, struct tredit_type *type, int depth);
 void tredit_node_print(FILE *file, struct tredit_node *node, int depth);
 
 void tredit_type_cleanup(struct tredit_type *type);
 void tredit_node_cleanup(struct tredit_node *node);
+
+
+#include "_tredit_walk.h"
+#include "_tredit_parser.h"
 
 #endif
