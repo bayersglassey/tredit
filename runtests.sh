@@ -63,21 +63,23 @@ do
         : $(( total++ ))
         expected_outfile="$tests_dir/expected/$test_name.out"
         actual_outfile="$tests_dir/actual/$test_name.out"
+        actual_errfile="$tests_dir/actual/$test_name.err"
         echo "---------------------------------" >&2
         log "Running test: $test_name"
         log "Command: $test_cmd"
         log "Expected output stored in: $expected_outfile"
-        log "Actual output stored in: $actual_outfile"
+        log "Actual output (stdout) stored in: $actual_outfile"
+        log "Actual stderr stored in: $actual_errfile"
         mkdir -p "$tests_dir/expected"
         mkdir -p "$tests_dir/actual"
-        /bin/bash -c "$test_cmd" >"$actual_outfile"
+        /bin/bash -c "$test_cmd" >"$actual_outfile" 2>"$actual_errfile"
         if test "$update" = true
         then
             log "Updating $expected_outfile from $actual_outfile..."
             cp "$actual_outfile" "$expected_outfile"
         elif ! test -f "$expected_outfile"
         then
-            log "*** FAIL: Missing expected output file"
+            log "*** FAIL: Missing file: $expected_outfile"
             : $(( fails++ ))
         else
             log "Actual vs expected output:"
