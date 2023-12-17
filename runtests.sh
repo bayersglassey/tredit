@@ -58,7 +58,7 @@ do
     log "Compiling tool: $tool"
     ./compile.sh "$tool"
     log "Running tests under: $tests_dir"
-    while read test_name test_cmd
+    while IFS=: read test_name test_cmd
     do
         : $(( total++ ))
         expected_outfile="$tests_dir/expected/$test_name.out"
