@@ -27,7 +27,6 @@ static void print_help(FILE *file) {
         "   -d   --dump           Dump a text representation of the font\n"
         "                         (instead of displaying message)\n"
         "   -m   --message  MSG   Message to display in the given font\n"
-        "                         Default: " DEFAULT_MESSAGE "\n"
         "   -h   --help           Shows this message\n"
     );
 }

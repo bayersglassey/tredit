@@ -20,5 +20,7 @@ int parser_parse(struct parser *parser);
 
 void parser_print_types(FILE *file, struct parser *parser);
 void parser_print_nodes(FILE *file, struct parser *parser);
+void parser_print_hfile(FILE *file, struct parser *parser);
+void parser_print_cfile(FILE *file, struct parser *parser);
 
 #endif

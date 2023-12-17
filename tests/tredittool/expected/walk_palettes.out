@@ -1,0 +1,78 @@
+palette_transformation_transform:
+  object
+    0: target: object
+      0: r: int
+      1: g: int
+      2: b: int
+    1: amount: object
+      0: r: int
+      1: g: int
+      2: b: int
+palette_transformation_filter:
+  object
+    0: hue: array
+      bool
+    1: lum: array
+      bool
+    2: dir: array
+      bool
+palette_transformation:
+  object
+    0: transform: typeref
+    1: filter: typeref
+palette_keyframe:
+  object
+    0: frame_i: int
+    1: transformations: array
+      typeref
+palette:
+  object
+    0: filename: string
+    1: keyframes: array
+      typeref
+palettes:
+  array
+    0: object
+      0: filename: string
+      1: keyframes: array
+        0: object
+          0: frame_i: int
+          1: transformations: array
+            0: object
+              0: transform: object
+                0: target: object
+                  0: r: int
+                  1: g: int
+                  2: b: int
+                1: amount: object
+                  0: r: int
+                  1: g: int
+                  2: b: int
+              1: filter: object
+                0: hue: array
+                  0: bool
+                  1: bool
+                  2: bool
+                  3: bool
+                  4: bool
+                  5: bool
+                  6: bool
+                  7: bool
+                  8: bool
+                  9: bool
+                  10: bool
+                  11: bool
+                  12: bool
+                  13: bool
+                  14: bool
+                  15: bool
+                1: lum: array
+                  0: bool
+                  1: bool
+                  2: bool
+                  3: bool
+                2: dir: array
+                  0: bool
+                  1: bool
+                  2: bool
+                  3: bool

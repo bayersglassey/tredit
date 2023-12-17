@@ -148,7 +148,7 @@ static int _parser_parse_params(struct parser *parser, struct tredit_type *type)
                 default: {
                     lexer_info(stderr, lexer);
                     fprintf(stderr, "Can't specify a default for '%s' types\n",
-                        tredit_node_tag_names[type->tag]);
+                        tredit_type_tag(type));
                     return 1;
                 } break;
             }
@@ -179,7 +179,7 @@ static int _parser_parse_params(struct parser *parser, struct tredit_type *type)
         } else {
             lexer_info(stderr, lexer);
             fprintf(stderr, "Not a recognized %s parameter: '%s'\n",
-                tredit_node_tag_names[type->tag],
+                tredit_type_tag(type),
                 param);
             return 1;
         }
@@ -390,14 +390,14 @@ static int _parser_get_type(struct parser *parser, struct tredit_type **type_ptr
     if (parser->verbose) {
         lexer_info(stderr, lexer);
         fprintf(stderr, "Parsed a(n) %s type\n",
-            tredit_node_tag_names[type->tag]);
+            tredit_type_tag(type));
     }
     return 0;
 err:
     lexer_info(stderr, lexer);
     if (type) {
         fprintf(stderr, "Error while parsing a(n) %s type\n",
-            tredit_node_tag_names[type->tag]);
+            tredit_type_tag(type));
         tredit_type_cleanup(type);
         free(type);
     } else {
@@ -411,7 +411,7 @@ static void _validation_failure(struct parser *parser, struct tredit_node *node)
     struct lexer *lexer = parser->lexer;
     lexer_info(stderr, lexer);
     fprintf(stderr, "Invalid node of type '%s': ",
-        tredit_node_tag_names[node->tag]);
+        tredit_node_tag(node));
 }
 
 
@@ -431,7 +431,7 @@ static int _parser_get_node(struct parser *parser, struct tredit_node **node_ptr
         lexer_info(stderr, lexer);
         fprintf(stderr, "Expecting to parse a node (optional=%s) of type '%s'...\n",
             optional? "true": "false",
-            tredit_node_tag_names[underlying_type->tag]);
+            tredit_type_tag(underlying_type));
     }
 
     if (lexer_token_equals(lexer, "null")) {
@@ -692,21 +692,21 @@ static int _parser_get_node(struct parser *parser, struct tredit_node **node_ptr
     if (!tredit_node_matches_dereferenced_type(node, underlying_type, optional)) {
         _validation_failure(parser, node);
         fprintf(stderr, "Expected node of type '%s'\n",
-            tredit_node_tag_names[underlying_type->tag]);
+            tredit_type_tag(underlying_type));
         goto err;
     }
     *node_ptr = node;
     if (parser->verbose) {
         lexer_info(stderr, lexer);
         fprintf(stderr, "Parsed a(n) %s node\n",
-            tredit_node_tag_names[node->tag]);
+            tredit_node_tag(node));
     }
     return 0;
 err:
     lexer_info(stderr, lexer);
     if (node) {
         fprintf(stderr, "Error while parsing a(n) %s node\n",
-            tredit_node_tag_names[node->tag]);
+            tredit_node_tag(node));
         tredit_node_cleanup(node);
         free(node);
     } else {
@@ -798,4 +798,19 @@ void parser_print_nodes(FILE *file, struct parser *parser) {
         tredit_node_print(file, node, 0);
         fputc('\n', file);
     }
+}
+
+
+void parser_print_hfile(FILE *file, struct parser *parser) {
+    struct ptr_map *types = parser->types;
+    for (int i = 0; i < types->entries.len; i++) {
+        const char *name = ptr_map_get_name_i(types, i);
+        struct tredit_type *type = ptr_map_get_i(types, i);
+        fprintf(file, "typedef %s ", name);
+        fprintf(file, "typedef %s;", name);
+    }
+}
+
+
+void parser_print_cfile(FILE *file, struct parser *parser) {
 }

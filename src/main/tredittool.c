@@ -26,8 +26,30 @@ static void print_help(FILE *file) {
         "   -p   --print           Print all type definitions & nodes\n"
         "   -ph  --print-hfile     Print all type definitions as an .h file\n"
         "   -pc  --print-cfile     Print all type definitions as a .c file\n"
+        "   -wt  --walk-types      Walk all types & print their tags\n"
+        "   -wn  --walk-nodes      Walk all nodes & print their tags\n"
         "   -e   --edit            Start interactive editor for indicated node\n"
     );
+}
+
+
+static int _print_type(struct tredit_type *type, struct tredit_type *parent, int i, const char *name, int depth, void *data) {
+    /* For use with tredit_type_walk */
+    for (int j = 0; j < depth; j++) fputs("  ", stdout);
+    if (i >= 0) fprintf(stdout, "%i: ", i);
+    if (name) fprintf(stdout, "%s: ", name);
+    fprintf(stdout, "%s\n", tredit_type_tag(type));
+    return 0;
+}
+
+
+static int _print_node(struct tredit_node *node, struct tredit_node *parent, int i, const char *name, int depth, void *data) {
+    /* For use with tredit_node_walk */
+    for (int j = 0; j < depth; j++) fputs("  ", stdout);
+    if (i >= 0) fprintf(stdout, "%i: ", i);
+    if (name) fprintf(stdout, "%s: ", name);
+    fprintf(stdout, "%s\n", tredit_node_tag(node));
+    return 0;
 }
 
 
@@ -39,6 +61,8 @@ int main(int n_args, char **args) {
     bool print_nodes = false;
     bool print_hfile = false;
     bool print_cfile = false;
+    bool walk_types = false;
+    bool walk_nodes = false;
     const char *edit_node_name = NULL;
 
     int arg_i = 1;
@@ -70,6 +94,10 @@ int main(int n_args, char **args) {
             print_hfile = true;
         } else if (!strcmp(arg, "-pc") || !strcmp(arg, "--print-cfile")) {
             print_cfile = true;
+        } else if (!strcmp(arg, "-wt") || !strcmp(arg, "--walk-types")) {
+            walk_types = true;
+        } else if (!strcmp(arg, "-wn") || !strcmp(arg, "--walk-nodes")) {
+            walk_nodes = true;
         } else if (!strcmp(arg, "-e") || !strcmp(arg, "--edit")) {
             if (++arg_i >= n_args) {
                 fprintf(stderr, "Missing value for option: %s\n\n", arg);
@@ -126,15 +154,38 @@ int main(int n_args, char **args) {
         /* Print */
         if (print_types) parser_print_types(stdout, parser);
         if (print_nodes) parser_print_nodes(stdout, parser);
+        if (print_hfile) parser_print_hfile(stdout, parser);
+        if (print_cfile) parser_print_cfile(stdout, parser);
+        if (walk_types) {
+            for (int i = 0; i < parser->types->entries.len; i++) {
+                const char *name = ptr_map_get_name_i(parser->types, i);
+                struct tredit_type *type = ptr_map_get_i(parser->types, i);
+                fprintf(stdout, "%s:\n", name);
+                if (tredit_type_walk(type, NULL, -1, NULL, 1, &_print_type, NULL) == 1) return 1;
+            }
+        }
+        if (walk_nodes) {
+            for (int i = 0; i < parser->nodes->entries.len; i++) {
+                const char *name = ptr_map_get_name_i(parser->nodes, i);
+                struct tredit_node *node = ptr_map_get_i(parser->nodes, i);
+                fprintf(stdout, "%s:\n", name);
+                if (tredit_node_walk(node, NULL, -1, NULL, 1, &_print_node, NULL) == 1) return 1;
+            }
+        }
 
         /* Edit */
         if (edit_node_name) {
             struct tredit_node *node = ptr_map_get(parser->nodes, edit_node_name);
             if (!node) {
                 fprintf(stderr, "Couldn't find node: %s\n", edit_node_name);
+                fprintf(stderr, "Available nodes:\n");
+                for (int i = 0; i < parser->nodes->entries.len; i++) {
+                    const char *name = ptr_map_get_name_i(parser->nodes, i);
+                    fprintf(stderr, " * %s\n", name);
+                }
                 return 1;
             }
-            if (tredit_editor(node, parser->types, stdin, stderr)) return 1;
+            if (tredit_editor(node, parser->types, stdin, stdout)) return 1;
         }
 
         /* Cleanup types */

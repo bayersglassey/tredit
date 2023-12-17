@@ -10,6 +10,16 @@
 const char *tredit_node_tag_names[TREDIT_NODE_TAGS] = { TREDIT_NODE_TAG_NAMES };
 
 
+const char *tredit_type_tag(struct tredit_type *type) {
+    return type? tredit_node_tag_names[type->tag]: "any";
+}
+
+
+const char *tredit_node_tag(struct tredit_node *node) {
+    return node? tredit_node_tag_names[node->tag]: "NULL";
+}
+
+
 struct tredit_type *tredit_type_create(enum tredit_node_tag tag, struct ptr_map *types) {
     struct tredit_type *type = calloc(1, sizeof(*type));
     if (!type) {
@@ -199,7 +209,7 @@ int tredit_node_create_default(struct tredit_type *type, struct tredit_node **no
 err:
     fprintf(stderr, "%s: Error while creating default node of type '%s'\n",
         __func__,
-        underlying_type? tredit_node_tag_names[underlying_type->tag]: "any");
+        tredit_type_tag(underlying_type));
     if (node) {
         tredit_node_cleanup(node);
         free(node);
@@ -209,7 +219,7 @@ err:
 
 
 static void _print_spaces(FILE *file, int depth) {
-    for (int i = 0; i < depth; i++) fputc(' ', file);
+    for (int i = 0; i < depth; i++) fputs("    ", file);
 }
 
 
@@ -284,21 +294,21 @@ void tredit_type_print(FILE *file, struct tredit_type *type, int depth) {
         case TREDIT_NODE_TAG_INTEGER:
         case TREDIT_NODE_TAG_BOOLEAN:
         {
-            fputs(tredit_node_tag_names[type->tag], file);
+            fputs(tredit_type_tag(type), file);
             _print_params(file, type);
         } break;
         case TREDIT_NODE_TAG_OBJECT:
         case TREDIT_NODE_TAG_UNION: {
-            fputs(tredit_node_tag_names[type->tag], file);
+            fputs(tredit_type_tag(type), file);
             _print_params(file, type);
             fputs(" {", file);
             for (int i = 0; i < type->u.fields.entries.len; i++) {
                 struct tredit_type *subtype = ptr_map_get_i(&type->u.fields, i);
                 const char *name = ptr_map_get_name_i(&type->u.fields, i);
                 fputc('\n', file);
-                _print_spaces(file, depth + 4);
+                _print_spaces(file, depth + 1);
                 fprintf(file, "%s: ", name);
-                tredit_type_print(file, subtype, depth + 4);
+                tredit_type_print(file, subtype, depth + 1);
             }
             if (type->u.fields.entries.len > 0) {
                 fputc('\n', file);
@@ -307,7 +317,7 @@ void tredit_type_print(FILE *file, struct tredit_type *type, int depth) {
             fputc('}', file);
         } break;
         case TREDIT_NODE_TAG_ARRAY: {
-            fputs(tredit_node_tag_names[type->tag], file);
+            fputs(tredit_type_tag(type), file);
             _print_params(file, type);
             fputc(' ', file);
             tredit_type_print(file, type->u.children_type, depth);
@@ -317,10 +327,10 @@ void tredit_type_print(FILE *file, struct tredit_type *type, int depth) {
             fputs(type->u.ref_name? type->u.ref_name : "<NULL>", file);
         } break;
         case TREDIT_NODE_TAG_REF: {
-            fputs(tredit_node_tag_names[type->tag], file);
+            fputs(tredit_type_tag(type), file);
             _print_params(file, type);
             fputc(' ', file);
-            tredit_type_print(file, type->u.child_type, depth + 4);
+            tredit_type_print(file, type->u.child_type, depth + 1);
         } break;
         default: fprintf(file, "<UNKNOWN>"); break;
     }
@@ -354,10 +364,10 @@ void tredit_node_print(FILE *file, struct tredit_node *node, int depth) {
                     fprintf(file, "%s:", name);
                 } else {
                     fputc('\n', file);
-                    _print_spaces(file, depth + 4);
+                    _print_spaces(file, depth + 1);
                     fprintf(file, "%s: ", name);
                 }
-                tredit_node_print(file, subnode, is_inline? depth: depth + 4);
+                tredit_node_print(file, subnode, is_inline? depth: depth + 1);
             }
             if (!is_inline && node->u.fields.entries.len > 0) {
                 fputc('\n', file);
@@ -376,9 +386,9 @@ void tredit_node_print(FILE *file, struct tredit_node *node, int depth) {
                     else fputc(' ', file);
                 } else {
                     fputc('\n', file);
-                    _print_spaces(file, depth + 4);
+                    _print_spaces(file, depth + 1);
                 }
-                tredit_node_print(file, subnode, is_inline? depth: depth + 4);
+                tredit_node_print(file, subnode, is_inline? depth: depth + 1);
             }
             if (!is_inline && node->u.children.len > 0) {
                 fputc('\n', file);
@@ -396,10 +406,10 @@ void tredit_node_print(FILE *file, struct tredit_node *node, int depth) {
                     fprintf(file, "%s:", name);
                 } else {
                     fputc('\n', file);
-                    _print_spaces(file, depth + 4);
+                    _print_spaces(file, depth + 1);
                     fprintf(file, "%s: ", name);
                 }
-                tredit_node_print(file, subnode, is_inline? depth: depth + 4);
+                tredit_node_print(file, subnode, is_inline? depth: depth + 1);
             }
             if (!is_inline) {
                 fputc('\n', file);

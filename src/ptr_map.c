@@ -21,7 +21,7 @@ void ptr_map_cleanup(struct ptr_map *map) {
     ptr_array_cleanup(&map->entries);
 }
 
-int ptr_map_index(struct ptr_map *map, const char *name) {
+int ptr_map_indexof(struct ptr_map *map, const char *name) {
     for (int i = 0; i < map->entries.len; i++) {
         struct ptr_map_entry *entry = map->entries.elems[i];
         if (entry->name == name || !strcmp(entry->name, name)) return i;

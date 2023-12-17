@@ -28,7 +28,7 @@ static struct tredit_stack_elem *create_stack_elem(struct tredit_node *node) {
     stack_elem->node = node;
     struct tredit_type *type = tredit_type_deref(node->type);
     if (type && type->tag == TREDIT_NODE_TAG_UNION) {
-        stack_elem->selected_i = ptr_map_index(&type->u.fields, node->u.u.tag);
+        stack_elem->selected_i = ptr_map_indexof(&type->u.fields, node->u.u.tag);
     } else {
         stack_elem->selected_i = 0;
     }
