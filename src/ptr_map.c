@@ -5,7 +5,7 @@
 #include "ptr_map.h"
 
 
-static struct ptr_map_entry *ptr_map_get_entry(struct ptr_map *map, const char *name) {
+struct ptr_map_entry *ptr_map_get_entry(struct ptr_map *map, const char *name) {
     for (int i = 0; i < map->entries.len; i++) {
         struct ptr_map_entry *entry = map->entries.elems[i];
         if (entry->name == name || !strcmp(entry->name, name)) return entry;

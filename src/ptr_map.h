@@ -17,6 +17,7 @@ struct ptr_map {
 };
 
 
+struct ptr_map_entry *ptr_map_get_entry(struct ptr_map *map, const char *name);
 void ptr_map_cleanup(struct ptr_map *map);
 int ptr_map_indexof(struct ptr_map *map, const char *name);
 bool ptr_map_has(struct ptr_map *map, const char *name);
