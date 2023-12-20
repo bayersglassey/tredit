@@ -6,7 +6,8 @@
 
 #define _CALL(_VALUE) { \
     int _value = _VALUE; \
-    if (_value) return _value; \
+    if (_value == 3) return 0; /* 3: don't recurse into current node */ \
+    if (_value) return _value; /* 1 or 2: end the entire walk */ \
 }
 
 

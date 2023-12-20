@@ -30,6 +30,7 @@ The accepted return values are:
     0 = continue the walk
     1 = error
     2 = end the walk early
+    3 = don't recurse into current node
 */
 typedef int tredit_type_walk_func(struct tredit_type *type, struct tredit_type *parent, int i, const char *name, int depth, void *data);
 typedef int tredit_node_walk_func(struct tredit_node *node, struct tredit_node *parent, int i, const char *name, int depth, void *data);
