@@ -368,10 +368,7 @@ int tredit_editor(struct tredit_node *root_node, struct ptr_map *types, FILE *in
                 }
                 break;
                 insert_err:
-                if (new_node) {
-                    tredit_node_cleanup(new_node);
-                    free(new_node);
-                }
+                tredit_node_free(new_node);
                 goto err;
             } break;
             case 'r': {

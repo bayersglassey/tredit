@@ -176,6 +176,8 @@ int main(int n_args, char **args) {
 
         /* Edit */
         if (edit_node_name) {
+            edit_node_name = stringstore_add_copy(&stringstore, edit_node_name);
+            if (!edit_node_name) return 1;
             struct tredit_node *node = ptr_map_get(parser->nodes, edit_node_name);
             if (!node) {
                 fprintf(stderr, "Couldn't find node: %s\n", edit_node_name);
@@ -194,11 +196,9 @@ int main(int n_args, char **args) {
             const char *name = ptr_map_get_name_i(&nodes, i);
             struct tredit_node *node = ptr_map_get_i(&nodes, i);
             struct tredit_type *type = node->type;
-            tredit_node_cleanup(node);
-            free(node);
+            tredit_node_free(node);
             /* NOTE: nodes in parser->nodes own their types */
-            tredit_type_cleanup(type);
-            free(type);
+            tredit_type_free(type);
         }
         ptr_map_cleanup(&nodes);
 
@@ -209,8 +209,7 @@ int main(int n_args, char **args) {
         for (int i = 0; i < types.entries.len; i++) {
             const char *name = ptr_map_get_name_i(&types, i);
             struct tredit_type *type = ptr_map_get_i(&types, i);
-            tredit_type_cleanup(type);
-            free(type);
+            tredit_type_free(type);
         }
         ptr_map_cleanup(&types);
 

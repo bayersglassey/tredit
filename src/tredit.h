@@ -11,6 +11,12 @@
 
 
 enum tredit_node_tag {
+    TREDIT_NODE_TAG_UNDEFINED,
+        /* Represents a node which does not have a valid value.
+        E.g. this is the default value of a non-optional weakref. */
+    TREDIT_NODE_TAG_NEWTYPE, /* only used by types, not nodes */
+        /* Represents a type which has not been defined yet, e.g. because
+        parser encountered a typeref for it, but no typedef yet. */
     TREDIT_NODE_TAG_TYPEREF, /* only used by types, not nodes */
     TREDIT_NODE_TAG_ARRAY,
     TREDIT_NODE_TAG_OBJECT,
@@ -18,20 +24,26 @@ enum tredit_node_tag {
     TREDIT_NODE_TAG_BOOLEAN,
     TREDIT_NODE_TAG_STRING,
     TREDIT_NODE_TAG_UNION,
-    TREDIT_NODE_TAG_NULL, /* only used by nodes, not types */
+    TREDIT_NODE_TAG_NULL,
     TREDIT_NODE_TAG_REF, /* only used by types, not nodes */
+    TREDIT_NODE_TAG_ANY, /* only used by types, not nodes (?..) */
     TREDIT_NODE_TAGS
 };
 
 
 extern const char *tredit_node_tag_names[TREDIT_NODE_TAGS];
 #define TREDIT_NODE_TAG_NAMES \
-    "typeref", "array", "object", "int", "bool", "string", "union", "null", "ref"
+    "undefined", "newtype", "typeref", "array", "object", "int", \
+    "bool", "string", "union", "null", "ref", "any"
+
+extern struct tredit_type tredit_type_undefined;
+extern struct tredit_type tredit_type_newtype;
+extern struct tredit_type tredit_type_null;
+extern struct tredit_type tredit_type_any;
 
 
 struct tredit_type {
     int tag; /* enum tredit_node_tag */
-    struct ptr_map *types; /* struct tredit_type, used for dereferencing */
 
     /* Params: */
     int min; /* if INT_MIN, no minimum value */
@@ -44,13 +56,14 @@ struct tredit_type {
     bool is_inline; /* array/object should be printed "inline", not indented */
     bool optional; /* if true, this type is an optional pointer to u.child_type */
     bool weak; /* if true, this type is a weakref to u.child_type */
+    bool noweakrefs; /* if true, this type does not allow weakrefs to it */
 
     /* Data: */
     union {
         const char *s; /* default string value (NULL means empty string) */
         int i; /* default integer value */
         bool b; /* default boolean value */
-        const char *ref_name; /* name of another struct tredit_type */
+        struct ptr_map_entry *typeref; /* entry of parser->types */
         struct ptr_map fields; /* struct tredit_type */
         struct tredit_type *children_type;
         struct tredit_type *child_type;
@@ -72,14 +85,13 @@ struct tredit_node {
             struct tredit_node *child;
         } u;
     } u;
-    int selected; /* index into fields/children */
 };
 
 
 const char *tredit_type_tag(struct tredit_type *type);
 const char *tredit_node_tag(struct tredit_node *node);
 
-struct tredit_type *tredit_type_create(enum tredit_node_tag tag, struct ptr_map *types);
+struct tredit_type *tredit_type_create(enum tredit_node_tag tag);
 struct tredit_node *tredit_node_create(enum tredit_node_tag tag, struct tredit_type *type);
 int tredit_type_dereference(struct tredit_type *type, struct tredit_type **type_ptr, bool *optional_ptr, bool *weak_ptr);
 struct tredit_type *tredit_type_deref(struct tredit_type *type);
@@ -92,8 +104,8 @@ int tredit_node_create_default(struct tredit_type *type, struct tredit_node **no
 void tredit_type_print(FILE *file, struct tredit_type *type, int depth);
 void tredit_node_print(FILE *file, struct tredit_node *node, int depth);
 
-void tredit_type_cleanup(struct tredit_type *type);
-void tredit_node_cleanup(struct tredit_node *node);
+void tredit_type_free(struct tredit_type *type);
+void tredit_node_free(struct tredit_node *node);
 
 
 #include "_tredit_walk.h"

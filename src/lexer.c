@@ -38,8 +38,8 @@ bool lexer_token_equals_char(struct lexer *lexer, char expected) {
 }
 
 
-int lexer_info(FILE *file, struct lexer *lexer) {
-    return fprintf(file, "[row=%i col=%i pos=%i %s '%.*s'] ",
+void lexer_info(FILE *file, struct lexer *lexer) {
+    fprintf(file, "[row=%i col=%i pos=%i %s '%.*s'] ",
         lexer->row + 1,
         lexer->col + 1,
         lexer->token_i,
