@@ -64,12 +64,12 @@ do
     tests_dir="tests/$tool"
     tests_file="$tests_dir/tests.txt"
     test -d "$tests_dir" || {
-        log "Skipping $tool: no tests subdirectory $tests_dir"
-        continue
+        log "ERROR: no tests subdirectory $tests_dir"
+        exit 1
     }
     test -f "$tests_file" || {
-        log "Skipping $tool: no tests file $tests_file"
-        continue
+        log "ERROR: no tests file $tests_file"
+        exit 1
     }
     log "Compiling tool: $tool"
     ./compile.sh "$tool"
@@ -82,6 +82,9 @@ do
     log "Running tests under: $tests_dir"
     while IFS=: read test_name test_cmd
     do
+        # Skip empty lines and lines starting with "#":
+        test "${test_cmd%%#*}" != "" || continue
+        # Bump the total number of tests encountered
         : $(( total++ ))
         expected_outfile="$tests_dir/expected/$test_name.out"
         actual_outfile="$tests_dir/actual/$test_name.out"

@@ -10,9 +10,9 @@
 const char *lexer_token_type_names[LEXER_TOKEN_TYPES] = { LEXER_TOKEN_TYPE_NAMES };
 
 
-void lexer_init(struct lexer *lexer, const char *buf, bool verbose) {
+void lexer_init(struct lexer *lexer, const char *buf, FILE *logfile) {
     memset(lexer, 0, sizeof(*lexer));
-    lexer->verbose = verbose;
+    lexer->logfile = logfile;
     lexer->buf = buf;
     lexer->buf_len = strlen(buf);
     lexer_next(lexer);
@@ -39,10 +39,11 @@ bool lexer_token_equals_char(struct lexer *lexer, char expected) {
 
 
 void lexer_info(FILE *file, struct lexer *lexer) {
-    fprintf(file, "[row=%i col=%i pos=%i %s '%.*s'] ",
+    fprintf(file, "[row=%i col=%i pos=%i value=%i %s '%.*s'] ",
         lexer->row + 1,
         lexer->col + 1,
         lexer->token_i,
+        lexer->token_value,
         lexer_token_type_names[lexer->token_type],
         lexer->token_len,
         lexer->buf + lexer->token_i);
@@ -134,20 +135,41 @@ int lexer_next(struct lexer *lexer) {
     } else if (c == '-' || isdigit(c)) {
         /* parse an integer */
         bool is_neg = c == '-';
-        lexer->token_len++;
-        while (lexer->token_i + lexer->token_len < lexer->buf_len) {
-            char c = lexer->buf[lexer->token_i + lexer->token_len];
-            if (!isdigit(c)) break;
-            lexer->token_len++;
+        if (is_neg) lexer->token_len++;
+
+        /* Parse base prefix, "0b" or "0o" or "0x" */
+        int base = 10;
+        if (
+            lexer->token_i + lexer->token_len + 1 < lexer->buf_len &&
+            lexer->buf[lexer->token_i + lexer->token_len] == '0' &&
+            strchr("box", lexer->buf[lexer->token_i + lexer->token_len + 1])
+        ) {
+            char c2 = lexer->buf[lexer->token_i + lexer->token_len + 1];
+            base = c2 == 'b'? 2: c2 == 'o'? 8: 16;
+            lexer->token_len += 2;
         }
 
-        /* parse integer value from the token we just found */
+        int start_i = lexer->token_i + lexer->token_len;
+
+        /* Parse integer value until the end of token */
         int value = 0;
-        int i = is_neg? 1: 0;
-        while (i < lexer->token_len) {
-            char c = lexer->buf[lexer->token_i + i];
-            value = value * 10 + (c - '0');
-            i++;
+        while (lexer->token_i + lexer->token_len < lexer->buf_len) {
+            char c = lexer->buf[lexer->token_i + lexer->token_len];
+            if (!isalnum(c)) break;
+            lexer->token_len++;
+            int digit = 0;
+            if (c >= '0' && c <= '9') digit = c - '0';
+            else if (c >= 'a' && c <= 'f') digit = c - 'a' + 10;
+            else if (c >= 'A' && c <= 'F') digit = c - 'A' + 10;
+            else {
+                lexer->token_type = LEXER_TOKEN_TYPE_ERROR;
+                goto end;
+            }
+            if (digit >= base) {
+                lexer->token_type = LEXER_TOKEN_TYPE_ERROR;
+                goto end;
+            }
+            value = value * base + digit;
         }
 
         lexer->token_type = LEXER_TOKEN_TYPE_INTEGER;
@@ -171,13 +193,14 @@ int lexer_next(struct lexer *lexer) {
         lexer->token_type = LEXER_TOKEN_TYPE_ERROR;
     } else {
         /* it's a parse error! */
+        lexer->token_len++;
         lexer->token_type = LEXER_TOKEN_TYPE_ERROR;
     }
 
 end:
-    if (lexer->verbose) {
-        lexer_info(stderr, lexer);
-        fprintf(stderr, "Got a token!\n");
+    if (lexer->logfile) {
+        lexer_info(lexer->logfile, lexer);
+        fprintf(lexer->logfile, "Got a token!\n");
     }
     return lexer->token_type == LEXER_TOKEN_TYPE_ERROR? 1: 0;
 }

@@ -143,7 +143,7 @@ int main(int n_args, char **args) {
             .nodes = &nodes,
             .stringstore = &stringstore
         }, *parser = &_parser;
-        lexer_init(lexer, buf, verbose_lexer);
+        lexer_init(lexer, buf, verbose_lexer? stderr: NULL);
 
         /* Parse */
         if (parser_parse(parser)) {

@@ -1,0 +1,8 @@
+basic:echo ' xy_3 = {1 [2]} "Hello" (f: x) ' | $cmd -vv
+integers:echo '12 -23 0xfA 0o71 0b0110' | $cmd -vv
+
+# Errors:
+error:echo '1 2 %%%' | $cmd -vv || true
+integer_error1:echo '12xy' | $cmd -vv || true
+integer_error2:echo '0o88' | $cmd -vv || true
+string_error:echo ' "Hello' | $cmd -vv || true

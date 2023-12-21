@@ -15,14 +15,15 @@ static void print_help(FILE *file) {
     fprintf(file,
         "Options:\n"
         "   -h   --help           Shows this message\n"
-        "   -v   --verbose        Verbose mode\n"
+        "   -v   --verbose        Verbose mode (log to stderr)\n"
+        "   -vv                   Verbose mode (log to stdout)\n"
     );
 }
 
 
-static int parse(const char *buf, bool verbose) {
+static int parse(const char *buf, FILE *logfile) {
     struct lexer _lexer, *lexer = &_lexer;
-    lexer_init(lexer, buf, verbose);
+    lexer_init(lexer, buf, logfile);
 
     while (!lexer_done(lexer)) {
         if (lexer_next(lexer)) {
@@ -37,7 +38,7 @@ static int parse(const char *buf, bool verbose) {
 
 
 int main(int n_args, char **args) {
-    bool verbose = false;
+    FILE *logfile = NULL;
 
     int arg_i = 1;
     for (; arg_i < n_args; arg_i++) {
@@ -46,7 +47,9 @@ int main(int n_args, char **args) {
             print_help(stdout);
             return 0;
         } else if (!strcmp(arg, "-v") || !strcmp(arg, "--verbose")) {
-            verbose = true;
+            logfile = stderr;
+        } else if (!strcmp(arg, "-vv")) {
+            logfile = stdout;
         } else if (!strcmp(arg, "--")) {
             arg_i++;
             break;
@@ -81,7 +84,7 @@ int main(int n_args, char **args) {
     }
     buf[size_read] = '\0';
 
-    int err = parse(buf, verbose);
+    int err = parse(buf, logfile);
 
     if (file != stdin) {
         if (fclose(file)) {
