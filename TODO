@@ -1,0 +1,343 @@
+
+
+DONE:
+    * Add support for hex integers
+        * Add lexer support for "0x", "0o", "0b" prefixes for integers
+        * Add tredit_type attr, "base", causing integers to be output with the given base
+    * Add tags: ANY, UNDEFINED, NEWTYPE
+        * Make singleton types for NULL, UNDEFINED, ANY, NEWTYPE (i.e. a type which is not yet defined)
+        * Add tredit_{type,node}_free, use everywhere instead of cleanup+free
+        * Remove all code which assumes node->type can be NULL
+        * Default value of non-optional weakref is UNDEFINED
+        * Value of out-of-bounds array reference, union fields other than the currently used one, etc is UNDEFINED
+    * Typerefs should point to the "types" ptr_map entry, not just store the name
+        * Then we can get rid of type->types
+
+TODO:
+    * Add MAP tag
+        * A map has arbitrary keys (names), and values of a single given type, e.g. `map() int()`
+        * Maps can be used for things indexed by filename, e.g. tilesets, maps, etc
+        * Maps can be used for geom2018-style "vars"
+    * Don't allow ref-to-ref
+        * This should simplify tredit_type_dereference and friends (weak, optional, deref)
+        * Is ref-to-array, ref-to-union, ref-to-map allowed?.. only if they're trivial to implement
+    * Add tredit_{node,type}_get{_i,} functions (which can replace tredit_editor's {_get,_set}_selected_node)
+
+
+THINK ABOUT:
+    * Add .c, .h output, and probably "interfaces"!.. see below
+    * Add NAME tag
+        * Names should be arbitrary strings, including e.g. file paths
+        * Difference between STRING and NAME: former is owned (char *), latter lives in stringstore (const char *)
+            * Do we want name() or string(const=true)?.. or const by default, and string(owned=true)?..
+              I like string(owned=true), so default is const char *.
+              Biggest issue is how to show in tredit_node whether a string is editable or not.
+              Some possibilities:
+                * Separate tredit_node_tag
+                * Increase the size of tredit_node, with e.g. `struct { bool is_const; union { char *s; const char *cs; } u; } string;`
+                * Need to look at node's type (and its "owned" attr) to know whether node's string is owned
+                    * That's... not so bad, maybe. Most accesses of the string probably just
+                      need it to be a const char *, they don't need to modify it.
+            * Do we even need "owned strings" on nodes?.. and does the type system need to care about the distinction?..
+            * AH -- we should probably keep in mind that "const char *" and "const char * living in stringstore"
+              are conceptually separate things.
+              We could define "name" as "const char * living in stringstore".
+    * Add a binary format for dumping/loading nodes
+        * Start with all stringstore entries as NUL-terminated strings
+        * Easiest approach for loading: produce fake lexer tokens, and use same parser!..
+            * To use this approach with dumping, need to replace all our fprintf, fputs, fputc
+              with lexer-based helpers. Should be doable!..
+              ...but somewhat tricky to find the indices of names within stringstore.
+            * Add an option to lexertool for converting between text & binary representations
+        * Weakrefs' ownership chains should be stored using integer indices for fields, not names
+
+
+
+Allow defining nodes with refs to other nodes?..
+
+    node n1 @T { x: @n2 }
+    node n2 @T { x: @n1 }
+
+    # Or as a oneliner:
+    node n1 @T { x: node n2 @T { x: @n1 } }
+
+But how would we verify the types?..
+Can we separate node declaration and definition?..
+
+    node n2 @T ...
+    node n1 @T { x: @n2 }
+    node n2 ... { x: @n1 }
+
+Jesus, that's ugly as hell.
+Or I suppose we could just walk the tree of nodes at end of parser, and do
+typechecking on all noderefs.
+And wouldn't we now need a noderef type, similar to typeref?..
+Anyway, we could definitely make this happen somehow -- but how much are
+we really going to use it?
+Don't we mostly just want to dump & load C objects, and inspect/edit them?
+That is, we're usually not going to be defining nodes manually by typing them out.
+
+How will we dump C pointers?
+Like, let's say we have:
+
+    type T1 {
+        ptr: ref() @T2
+    }
+
+And now we have C objects with these types, and we want to dump `ptr`.
+(By "dump" I mean "output a representation as nodes".)
+Do C pointers become named nodes?
+
+    node 0x000FEAFF @T2 { ... }
+    node t1 @t1 { ptr: @0x000FEAFF }
+
+We can get address as a string using sprintf.
+However, I don't like this because:
+* Our ptr_map and stringstore implementations are slow, so using lots of names is not great
+* Conceptually, pointers and named nodes are not the same thing
+
+So, what if we represent pointers as integers?
+We can use uintptr_t for this, although the standard doesn't actually
+guarantee that the same void* value will always be turned into the same
+uintptr_t value:
+
+    https://pubs.opengroup.org/onlinepubs/000095399/basedefs/stdint.h.html
+    The following type designates an unsigned integer type with the property
+    that any valid pointer to void can be converted to this type, then
+    converted back to a pointer to void, and the result will compare equal
+    to the original pointer: uintptr_t
+
+But let's assume for now that we can get away with using uintptr_t.
+So, can we introduce special syntax for pointers?
+Let's say lexer supports "0x" hex prefix for integers.
+Then `node 0x...` is recognized as the token sequence `"node" + integer`,
+which can mean a pointer definition.
+And then pointer reference can use a new "*" operator... or just "@", since
+we can distinguish between token sequences `"@" + name` and `"@" + integer`.
+
+    node 0x000FEAFF @T2 { ... }
+    node t1 @t1 { ptr: @0x000FEAFF }
+
+Cool.
+And so in addition to parser->nodes, we need parser->pointers?..
+And now we need a thing like ptr_map but which uses uintptr_t as the keys?..
+
+Well hold on, now.
+What we originally wanted was to store things as a tree of owned pointers.
+Ideally, weakrefs should always (?) be to indices of top-level arrays of things.
+Maybe... every named type gets its own top-level array of nodes?..
+
+    type T1 {
+        ptr: ref() @T2
+    }
+
+    nodes @T2 [
+        { ... }
+    ]
+
+    node n1 @T1 { ptr: 0 }
+
+Wow, that might actually be perfect!
+So weakrefs are only allowed to typerefs?
+Also, what if we don't want to use top-level arrays?
+E.g. what about this:
+
+    type tile
+
+    type map {
+        name: string
+        tiles: array() @tile
+    }
+
+    type tileptr {
+        tile: ref(weak=true) @tile # ????
+    }
+
+    node maps array() @map [
+        { name: "map1" tiles: [ ... ] }
+        { name: "map2" tiles: [ ... ] }
+    ]
+
+Hmmmmm.
+So basically, we want weakrefs to be represented by a dotted path beginning
+with a node reference.
+
+    node p @tileptr { tile: @maps.0.tiles.0 }
+
+How will we track this in C?
+If every node can store its owner, that would be a start.
+And presumably ownership changes not very often, if ever.
+Can we say: an "ownership" is either a node name, or an owner + an index.
+And in C, an "owner" is a struct { tredit_type *type, void *obj }.
+Yeah?.. arrays have indices, and objects & unions have field indices.
+So:
+
+    struct ownership {
+        struct tredit_type *type;
+        union {
+            const char *node_name; /* if type == NULL */
+            void *owner; /* if type != NULL */
+        } u;
+    };
+
+Are we okay with adding this to every C object *and array*?..
+Would we add an ownership field directly to ptr_array?.. that would suck.
+So would we wrap ptr_array in, like, struct owned_array { ptr_array a; ownership o; } ?..
+
+I suppose we only need to add an ownership to C objects which can store weakrefs, right?..
+Ummmm yes but "C objects which can store weakrefs either directly or transitively/deeply".
+NO!.. it's not objects which can store weakrefs, it's objects which can store objects
+to which there might be weakrefs. >_> So... basically everything.
+Or basically, if any of your types include a weakref to a type, then that type and every
+type which could ever (transitively) own it must track ownership.
+Yeesh!
+But maybe this is all worth it, compared to dumping/loading arbitrary pointers?..
+The nice thing about arbitrary pointers is that there is no runtime cost.
+The bad thing is that it looks gross and is difficult to implement.
+The cost of tracking ownership is mostly a space cost, not speed.
+
+Instead of automatically detecting whether types need to track ownership, we could use an attr.
+The rules are:
+* Types default to noweakrefs=false
+* Weakrefs can only be to types with noweakrefs=false
+* Types with noweakrefs=true can only own references to other types with noweakrefs=true
+    * To "own a reference to T" is to have a field/element of type T or non-weak ref of T
+
+ALSO, instead of allowing named nodes to refer to each other, perhaps each
+named node is the root of a self-contained "universe".
+So, all weakrefs can only be relative to their universe.
+So instead of having nodes like @maps, @objects, etc, we would simply have one
+big object with fields maps, objects, etc.
+So weakrefs end up looking like this:
+
+    node p @tileptr { tile: .maps.0.tiles.0 }
+
+...and ownership is defined by:
+
+    struct ownership {
+        struct tredit_type *type;
+        void *owner; /* If NULL, we are the root of the universe. */
+    };
+
+...and we should hopefully only ever need to populate this when we create an object.
+Because ownership should generally be pretty stable, i.e. we're not generally passing
+*objects* around -- only weakrefs to them.
+
+HMMMMMMM but don't we actually need owner to be a pointer to an ownership, not
+just a void pointer, so that we can build the ownership chain (e.g. when we want
+to dump things)? Like this:
+
+    struct ownership {
+        struct tredit_type *type;
+        struct ownership *owner;
+    };
+
+...but that's not enough either, because if owner is just an ownership object,
+then we can't get at its fields.
+
+SO, WE NEED INTERFACES!
+That is, "treditly-typed" wrappers around C objects and/or tredit nodes.
+THIS IS WHAT THE C VALUE OF "any" TYPES MUST BE.
+
+    struct tredit_interface {
+        struct tredit_methods *methods;
+        union {
+            /* NOTE: we might have e.g. an interface for bit arrays, whose
+            methods use the ARRAY tag, but whose value is an int. */
+            int i;
+            bool b;
+            char *s;
+
+            /* Here, obj might be a C structure, or a typed tredit_node,
+            or an untyped tredit_node, etc. */
+            void *obj;
+        } u;
+    };
+
+    struct tredit_methods {
+        int tag; /* enum tredit_node_tag */
+        struct tredit_type *type; /* Does this live here?.. or should get_type
+        be a method?.. */
+        union {
+            int i(struct tredit_interface *self, int *ptr);
+            int s(struct tredit_interface *self, char **ptr);
+            int b(struct tredit_interface *self, bool *ptr);
+            int child(struct tredit_interface *self, int i, struct tredit_interface *iface);
+        } get;
+        union {
+            int i(struct tredit_interface *self, int value);
+            int s(struct tredit_interface *self, char *value);
+            int b(struct tredit_interface *self, bool value);
+            int child(struct tredit_interface *self, int i, struct tredit_interface *iface);
+        } set;
+        /* ...etc. What are all the methods we need to support?.. all the
+        tredit_editor commands?.. */
+    };
+
+And then, ownerships look like:
+
+    struct ownership {
+        struct tredit_interface iface;
+    };
+
+But let's stop for a second -- what exactly do we need all this for?
+Certainly for dumping+loading.
+Maaaaaybe for exploring.
+(Although we could achieve that with tredit_node + a separate utility
+which just loads -- we don't necessarily need to inspect/edit live objects.)
+
+What are some pitfalls of all this?
+Well first of all, we're banking heavily on the idea that we can dump
+and load objects defined in terms of data fields.
+We're ignoring stuff like SDL objects.
+Also, what if we want to change some type definitions?
+Like, if we're making code changes, and want to save+load games while
+testing?
+Probably a better question is, what if we make *data* changes?
+For instance, if we modify a "map" file, and then reload the game.
+We want the map to be reloaded from its files, not from our tredit save file,
+if you see what I mean.
+
+So, don't we need a way to sometimes dump things using a different representation?
+
+    type tileset {
+        filename: string
+        tiles: array() tile
+    }
+
+...here, we sometimes want to dump tilesets as just their filenames, and let
+their tiles be reloaded that way.
+But perhaps that can be handled manually; that is, our game can store raw
+top-level arrays of tileset, map, etc, and when doing a dump/load for the
+purposes of saving/loading game state, can manually kick off automated dumps/loads
+of those arrays.
+Hmmmm, but we need a top-level object so that the ownership chain can work properly.
+
+So then what if our dump/load functions take a map from type names to load functions?
+When dumping, if we encounter a type with a load function, we represent it as `...`.
+When loading, if we encounter such a type, we call the corresponding function,
+passing it (parent, i, name, depth, ...etc).
+So we end up dumping something like:
+
+    {
+        tilesets: {
+            "tilesets/1.txt": ...
+            "tilesets/2.txt": ...
+        }
+        maps: {
+            "maps/1.txt": ...
+            "maps/2.txt": ...
+        }
+    }
+
+And when loading, we need to guarantee that tilesets are loaded first, so that
+when loading maps, weakrefs like `.tilesets."tilesets/1.txt"` can work correctly.
+Hmmmmmmmmmmm pretty hacky.
+And doesn't help with e.g. tilesets/maps which refer to each other.
+So really, I think we need to load in two phases:
+* Phase 1: load owned references
+* Phase 2: load weak references
+
+
+
+
