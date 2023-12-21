@@ -1,5 +1,6 @@
 print_example:$cmd -f data/tredit/example.txt -p
 print_integers:$cmd -f data/tredit/integers.txt -p
+print_strings:$cmd -f data/tredit/strings.txt -p
 edit_union:echo "+ede" | $cmd -f data/tredit/unions.txt -e y
 edit_palettes:echo "ibedeiadedeibeee" | $cmd -f data/tredit/palettes.txt -e palettes
 walk_palettes:$cmd -f data/tredit/palettes.txt -wt -wn

@@ -61,7 +61,10 @@ struct tredit_type {
 
     /* Data: */
     union {
-        const char *s; /* default string value (NULL means empty string) */
+        const char *s; /* default string value */
+            /* NOTE: NULL means no default, *not* a default of NULL.
+            NULL is not an allowed string value; use NULL nodes for that, and
+            only with optional refs, e.g. optional ref-to-string. */
         int i; /* default integer value */
         bool b; /* default boolean value */
         struct ptr_map_entry *typeref; /* entry of parser->types */
@@ -78,7 +81,7 @@ struct tredit_node {
     union {
         int i;
         bool b;
-        char *s; /* owned; NULL means empty string */
+        const char *s; /* NULL is not allowed! Use a NULL node for that. */
         struct ptr_map fields; /* struct tredit_node */
         struct ptr_array children; /* struct tredit_node */
         struct {

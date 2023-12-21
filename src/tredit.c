@@ -198,7 +198,13 @@ int tredit_node_create_default(struct tredit_type *type, struct tredit_node **no
             }
         } break;
         case TREDIT_NODE_TAG_STRING: {
-            if (underlying_type->u.s && underlying_type->u.s[0]) {
+            if (!underlying_type->u.s) {
+                /* NULL is not a string value.
+                If type's default string value is NULL, that means there is
+                no default value. */
+                node = tredit_node_create(TREDIT_NODE_TAG_UNDEFINED, type);
+                if (!node) goto err;
+            } else {
                 size_t len = strlen(underlying_type->u.s);
                 char *value_copy = malloc(len + 1);
                 if (!value_copy) {
@@ -553,9 +559,6 @@ static void tredit_node_cleanup(struct tredit_node *node) {
                 tredit_node_free(subnode);
             }
             ptr_array_cleanup(&node->u.children);
-        } break;
-        case TREDIT_NODE_TAG_STRING: {
-            free(node->u.s);
         } break;
         case TREDIT_NODE_TAG_UNION: {
             tredit_node_free(node->u.u.child);
