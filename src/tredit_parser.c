@@ -161,6 +161,15 @@ static int _parser_parse_params(struct parser *parser, struct tredit_type *type)
         } else if (!strcmp(param, "len")) {
             if (_parser_get_int(parser, &type->len)) return 1;
             if (_parser_next(parser)) return 1;
+        } else if (!strcmp(param, "base")) {
+            int base;
+            if (_parser_get_int(parser, &base)) return 1;
+            if (_parser_next(parser)) return 1;
+            if (base != 2 && base != 8 && base != 16) {
+                fprintf(stderr, "Only base 2, 8, or 16 are allowed, but got: %i\n", base);
+                return 1;
+            }
+            type->base = base;
         } else if (!strcmp(param, "wrap")) {
             if (_parser_get_bool(parser, &type->wrap)) return 1;
             if (_parser_next(parser)) return 1;

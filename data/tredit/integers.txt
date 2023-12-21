@@ -1,0 +1,23 @@
+
+
+type T {
+    dec: int()
+    bin: int(base=2)
+    oct: int(base=8)
+    hex: int(base=16)
+}
+
+
+node t1 @T {
+    dec: 56
+    bin: 56
+    oct: 56
+    hex: 56
+}
+
+node t2 @T {
+    dec: 56
+    bin: 0b0110
+    oct: 0o17
+    hex: 0x0Fa0
+}

@@ -250,6 +250,10 @@ static void _print_params(FILE *file, struct tredit_type *type) {
         PRINT_FIRST()
         fprintf(file, "len=%i", type->len);
     }
+    if (type->base) {
+        PRINT_FIRST()
+        fprintf(file, "base=%i", type->base);
+    }
     if (type->wrap) {
         PRINT_FIRST()
         fprintf(file, "wrap=true");
@@ -437,7 +441,41 @@ void tredit_node_print(FILE *file, struct tredit_node *node, int depth) {
             fprintf(file, "\"%s\"", node->u.s? node->u.s: "");
         } break;
         case TREDIT_NODE_TAG_INTEGER: {
-            fprintf(file, "%i", node->u.i);
+            if (type->base == 2) {
+                int value = node->u.i;
+                if (!value) {
+                    fputs("0b0", file);
+                } else {
+                    if (value < 0) {
+                        fputc('-', file);
+                        value = -value;
+                    }
+                    char buf[sizeof (int) * 8 + 1];
+                    int i = sizeof (int) * 8;
+                    buf[i] = '\0';
+                    while (value) {
+                        buf[--i] = value % 2? '1': '0';
+                        value /= 2;
+                    }
+                    fprintf(file, "0b%s", buf + i);
+                }
+            } else if (type->base == 8) {
+                int value = node->u.i;
+                if (value < 0) {
+                    fputc('-', file);
+                    value = -value;
+                }
+                fprintf(file, "0o%o", value);
+            } else if (type->base == 16) {
+                int value = node->u.i;
+                if (value < 0) {
+                    fputc('-', file);
+                    value = -value;
+                }
+                fprintf(file, "0x%x", value);
+            } else {
+                fprintf(file, "%i", node->u.i);
+            }
         } break;
         case TREDIT_NODE_TAG_BOOLEAN: {
             if (bit) fputs(node->u.b? "1": "0", file);

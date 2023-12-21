@@ -57,6 +57,7 @@ struct tredit_type {
     bool optional; /* if true, this type is an optional pointer to u.child_type */
     bool weak; /* if true, this type is a weakref to u.child_type */
     bool noweakrefs; /* if true, this type does not allow weakrefs to it */
+    int base; /* if nonzero, this (integer) type is output in the indicated base (2, 8, or 16) */
 
     /* Data: */
     union {
