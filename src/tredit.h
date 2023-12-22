@@ -75,9 +75,29 @@ struct tredit_type {
 };
 
 
+enum tredit_ownership_type {
+    TREDIT_OWNERSHIP_TYPE_NONE,
+    TREDIT_OWNERSHIP_TYPE_TOPLEVEL,
+    TREDIT_OWNERSHIP_TYPE_FIELD,
+    TREDIT_OWNERSHIP_TYPE_INDEX,
+    TREDIT_OWNERSHIP_TYPES
+};
+
+
+struct tredit_node_ownership {
+    int ownership_type; /* enum tredit_ownership_type */
+    struct tredit_node *owner; /* weakref, optional */
+    union {
+        const char *name; /* Used by TREDIT_OWNERSHIP_TYPE_TOPLEVEL, TREDIT_OWNERSHIP_TYPE_FIELD */
+        int i; /* Used by TREDIT_OWNERSHIP_TYPE_INDEX */
+    } u;
+};
+
+
 struct tredit_node {
     int tag; /* enum tredit_node_tag */
     struct tredit_type *type; /* weakref, optional */
+    struct tredit_node_ownership ownership;
     union {
         int i;
         bool b;

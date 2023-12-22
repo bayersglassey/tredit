@@ -510,6 +510,9 @@ static int _parser_get_node(struct parser *parser, struct tredit_node **node_ptr
                 if (_parser_next(parser)) goto field_err;
                 if (_parser_get_node(parser, &field_node, field_type)) goto field_err;
                 if (ptr_map_set(&node->u.fields, field_name, field_node)) goto field_err;
+                field_node->ownership.ownership_type = TREDIT_OWNERSHIP_TYPE_FIELD;
+                field_node->ownership.owner = node;
+                field_node->ownership.u.name = field_name;
             }
             if (parser->verbose) {
                 lexer_info(stderr, lexer);
@@ -573,6 +576,9 @@ static int _parser_get_node(struct parser *parser, struct tredit_node **node_ptr
                 done with `goto elem_err` */
                 if (_parser_get_node(parser, &elem_node, elem_type)) goto elem_err;
                 if (ptr_array_append(&node->u.children, elem_node)) goto elem_err;
+                elem_node->ownership.ownership_type = TREDIT_OWNERSHIP_TYPE_INDEX;
+                elem_node->ownership.owner = node;
+                elem_node->ownership.u.i = node->u.children.len - 1;
             }
             if (parser->verbose) {
                 lexer_info(stderr, lexer);
@@ -627,7 +633,12 @@ static int _parser_get_node(struct parser *parser, struct tredit_node **node_ptr
         }
         if (_parser_expect_char(parser, ':')) goto err;
         if (_parser_next(parser)) goto err;
-        if (_parser_get_node(parser, &node->u.u.child, child_type)) goto err;
+        struct tredit_node *child_node;
+        if (_parser_get_node(parser, &child_node, child_type)) goto err;
+        node->u.u.child = child_node;
+        child_node->ownership.ownership_type = TREDIT_OWNERSHIP_TYPE_FIELD;
+        child_node->ownership.owner = node;
+        child_node->ownership.u.name = tag;
         if (_parser_expect_char(parser, '}')) goto err;
         if (_parser_next(parser)) goto err;
     } else if (underlying_type->bit) {
@@ -755,6 +766,8 @@ int parser_parse(struct parser *parser) {
                 if (_parser_get_type(parser, &type)) goto node_err;
                 if (_parser_get_node(parser, &node, type)) goto node_err;
                 if (ptr_map_set(parser->nodes, name, node)) goto node_err;
+                node->ownership.ownership_type = TREDIT_OWNERSHIP_TYPE_TOPLEVEL;
+                node->ownership.u.name = name;
             }
             if (parser->verbose) {
                 lexer_info(stderr, lexer);
