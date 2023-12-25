@@ -7,12 +7,15 @@
 struct parser {
     bool verbose;
     struct lexer *lexer; /* weakref */
-    struct ptr_map *types; /* weakref, struct tredit_type */
-    struct ptr_map *nodes; /* weakref, struct tredit_node */
+    struct ptr_map types; /* struct tredit_type */
+    struct ptr_map nodes; /* struct tredit_node */
     struct stringstore *stringstore; /* weakref */
+    struct ptr_array weakrefs; /* struct parser_weakref */
 };
 
 
+void parser_init(struct parser *parser, struct lexer *lexer, struct stringstore *stringstore, bool verbose);
+void parser_cleanup(struct parser *parser);
 int parser_parse(struct parser *parser);
 
 void parser_print_types(FILE *file, struct parser *parser);

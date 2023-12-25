@@ -12,6 +12,10 @@ struct ptr_map_entry *ptr_map_get_entry(struct ptr_map *map, const char *name) {
     return NULL;
 }
 
+void ptr_map_clear(struct ptr_map *map) {
+    ptr_array_clear(&map->entries);
+}
+
 void ptr_map_cleanup(struct ptr_map *map) {
     for (int i = 0; i < map->entries.len; i++) {
         struct ptr_map_entry *entry = map->entries.elems[i];

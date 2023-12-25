@@ -133,17 +133,10 @@ int main(int n_args, char **args) {
 
     {
         struct lexer _lexer = {0}, *lexer = &_lexer;
-        struct ptr_map types = {0}; /* struct tredit_type */
-        struct ptr_map nodes = {0}; /* struct tredit_node */
-        struct stringstore stringstore = {0};
-        struct parser _parser = {
-            .verbose = verbose_parser,
-            .lexer = lexer,
-            .types = &types,
-            .nodes = &nodes,
-            .stringstore = &stringstore
-        }, *parser = &_parser;
+        struct stringstore _stringstore = {0}, *stringstore = &_stringstore;
+        struct parser _parser = {0}, *parser = &_parser;
         lexer_init(lexer, buf, verbose_lexer? stderr: NULL);
+        parser_init(parser, lexer, stringstore, verbose_parser);
 
         /* Parse */
         if (parser_parse(parser)) {
@@ -158,17 +151,17 @@ int main(int n_args, char **args) {
         if (print_hfile) parser_print_hfile(stdout, parser);
         if (print_cfile) parser_print_cfile(stdout, parser);
         if (walk_types) {
-            for (int i = 0; i < parser->types->entries.len; i++) {
-                const char *name = ptr_map_get_name_i(parser->types, i);
-                struct tredit_type *type = ptr_map_get_i(parser->types, i);
+            for (int i = 0; i < parser->types.entries.len; i++) {
+                const char *name = ptr_map_get_name_i(&parser->types, i);
+                struct tredit_type *type = ptr_map_get_i(&parser->types, i);
                 fprintf(stdout, "%s:\n", name);
                 if (tredit_type_walk(type, NULL, -1, NULL, 1, &_print_type, NULL) == 1) return 1;
             }
         }
         if (walk_nodes) {
-            for (int i = 0; i < parser->nodes->entries.len; i++) {
-                const char *name = ptr_map_get_name_i(parser->nodes, i);
-                struct tredit_node *node = ptr_map_get_i(parser->nodes, i);
+            for (int i = 0; i < parser->nodes.entries.len; i++) {
+                const char *name = ptr_map_get_name_i(&parser->nodes, i);
+                struct tredit_node *node = ptr_map_get_i(&parser->nodes, i);
                 fprintf(stdout, "%s:\n", name);
                 if (tredit_node_walk(node, NULL, -1, NULL, 1, &_print_node, NULL) == 1) return 1;
             }
@@ -176,44 +169,23 @@ int main(int n_args, char **args) {
 
         /* Edit */
         if (edit_node_name) {
-            edit_node_name = stringstore_add_copy(&stringstore, edit_node_name);
+            edit_node_name = stringstore_add_copy(stringstore, edit_node_name);
             if (!edit_node_name) return 1;
-            struct tredit_node *node = ptr_map_get(parser->nodes, edit_node_name);
+            struct tredit_node *node = ptr_map_get(&parser->nodes, edit_node_name);
             if (!node) {
                 fprintf(stderr, "Couldn't find node: %s\n", edit_node_name);
                 fprintf(stderr, "Available nodes:\n");
-                for (int i = 0; i < parser->nodes->entries.len; i++) {
-                    const char *name = ptr_map_get_name_i(parser->nodes, i);
+                for (int i = 0; i < parser->nodes.entries.len; i++) {
+                    const char *name = ptr_map_get_name_i(&parser->nodes, i);
                     fprintf(stderr, " * %s\n", name);
                 }
                 return 1;
             }
-            if (tredit_editor(node, parser->types, stdin, stdout)) return 1;
+            if (tredit_editor(node, &parser->types, stdin, stdout)) return 1;
         }
 
-        /* Cleanup nodes */
-        for (int i = 0; i < nodes.entries.len; i++) {
-            const char *name = ptr_map_get_name_i(&nodes, i);
-            struct tredit_node *node = ptr_map_get_i(&nodes, i);
-            struct tredit_type *type = node->type;
-            tredit_node_free(node);
-            /* NOTE: nodes in parser->nodes own their types */
-            tredit_type_free(type);
-        }
-        ptr_map_cleanup(&nodes);
-
-        /* Cleanup types */
-        /* NOTE: this needs to happen *after* nodes are cleaned up, because
-        cleaning up nodes may involve checking their types!
-        E.g. weakrefs are not cleaned up. */
-        for (int i = 0; i < types.entries.len; i++) {
-            const char *name = ptr_map_get_name_i(&types, i);
-            struct tredit_type *type = ptr_map_get_i(&types, i);
-            tredit_type_free(type);
-        }
-        ptr_map_cleanup(&types);
-
-        stringstore_cleanup(&stringstore);
+        parser_cleanup(parser);
+        stringstore_cleanup(stringstore);
     }
 
     if (file != stdin) if (fclose(file)) {

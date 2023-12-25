@@ -9,10 +9,16 @@
 
 const char *tredit_node_tag_names[TREDIT_NODE_TAGS] = { TREDIT_NODE_TAG_NAMES };
 
+struct tredit_type tredit_type_placeholder = { .tag = TREDIT_NODE_TAG_PLACEHOLDER };
 struct tredit_type tredit_type_undefined = { .tag = TREDIT_NODE_TAG_UNDEFINED };
 struct tredit_type tredit_type_newtype = { .tag = TREDIT_NODE_TAG_NEWTYPE };
 struct tredit_type tredit_type_null = { .tag = TREDIT_NODE_TAG_NULL };
 struct tredit_type tredit_type_any = { .tag = TREDIT_NODE_TAG_ANY };
+
+struct tredit_node tredit_node_placeholder = {
+    .tag = TREDIT_NODE_TAG_PLACEHOLDER,
+    .type = &tredit_type_placeholder
+};
 
 
 const char *tredit_type_tag(struct tredit_type *type) {
@@ -235,6 +241,33 @@ err:
 }
 
 
+struct tredit_node *tredit_node_get(struct tredit_node *node, const char *name) {
+    if (!node) return NULL;
+    switch (node->tag) {
+        case TREDIT_NODE_TAG_OBJECT: {
+            return ptr_map_get(&node->u.fields, name);
+        }
+        case TREDIT_NODE_TAG_UNION: {
+            if (name == node->u.u.tag) return node->u.u.child;
+            else return NULL;
+        }
+        default: return NULL;
+    }
+}
+
+
+struct tredit_node *tredit_node_get_i(struct tredit_node *node, int i) {
+    if (!node) return NULL;
+    switch (node->tag) {
+        case TREDIT_NODE_TAG_ARRAY: {
+            if (i < 0 || i >= node->u.children.len) return NULL;
+            return node->u.children.elems[i];
+        }
+        default: return NULL;
+    }
+}
+
+
 static void _print_spaces(FILE *file, int depth) {
     for (int i = 0; i < depth; i++) fputs("    ", file);
 }
@@ -370,12 +403,20 @@ void tredit_node_print(FILE *file, struct tredit_node *node, int depth) {
     }
     struct tredit_type *type = node->type;
     struct tredit_type *underlying_type;
-    if (tredit_type_dereference(type, &underlying_type, NULL, NULL)) {
+    bool weak;
+    if (tredit_type_dereference(type, &underlying_type, NULL, &weak)) {
         /* We're just printing, so better to print even typerefs
         which can't be dereferenced properly, might come in handy while
         debugging someday... */
         underlying_type = NULL;
     }
+
+    if (weak) {
+        /* TODO: print something like @a.b.c or whatever */
+        fputs("WEAKREF", file);
+        return;
+    }
+
     bool is_inline = underlying_type && underlying_type->is_inline;
     bool bit = underlying_type && underlying_type->bit;
 
@@ -525,15 +566,16 @@ static void tredit_type_cleanup(struct tredit_type *type) {
 
 void tredit_type_free(struct tredit_type *type) {
     if (!type) return;
-    tredit_type_cleanup(type);
     if (
-        type->tag == TREDIT_NODE_TAG_NEWTYPE ||
+        type->tag == TREDIT_NODE_TAG_PLACEHOLDER ||
         type->tag == TREDIT_NODE_TAG_UNDEFINED ||
+        type->tag == TREDIT_NODE_TAG_NEWTYPE ||
         type->tag == TREDIT_NODE_TAG_NULL ||
         type->tag == TREDIT_NODE_TAG_ANY
     ) {
         /* Don't free the singletons! */
     } else {
+        tredit_type_cleanup(type);
         free(type);
     }
 }
@@ -541,10 +583,6 @@ void tredit_type_free(struct tredit_type *type) {
 
 static void tredit_node_cleanup(struct tredit_node *node) {
     if (!node) return;
-    if (tredit_type_weak(node->type)) {
-        /* Weakrefs are not owned, and should therefore not be cleaned up! */
-        return;
-    }
     switch (node->tag) {
         case TREDIT_NODE_TAG_OBJECT: {
             for (int i = 0; i < node->u.fields.entries.len; i++) {
@@ -570,13 +608,16 @@ static void tredit_node_cleanup(struct tredit_node *node) {
 
 void tredit_node_free(struct tredit_node *node) {
     if (!node) return;
-    tredit_node_cleanup(node);
+    if (tredit_type_weak(node->type)) {
+        /* Weakrefs are not owned, and should therefore not be cleaned up! */
+        return;
+    }
     if (
-        node->tag == TREDIT_NODE_TAG_UNDEFINED ||
-        node->tag == TREDIT_NODE_TAG_NULL
+        node->tag == TREDIT_NODE_TAG_PLACEHOLDER
     ) {
         /* Don't free the singletons! */
     } else {
+        tredit_node_cleanup(node);
         free(node);
     }
 }

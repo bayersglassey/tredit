@@ -11,6 +11,9 @@
 
 
 enum tredit_node_tag {
+    TREDIT_NODE_TAG_PLACEHOLDER,
+        /* A singleton node for use during algorithms, which should
+        always end up removing it by the end of the algorithm. */
     TREDIT_NODE_TAG_UNDEFINED,
         /* Represents a node which does not have a valid value.
         E.g. this is the default value of a non-optional weakref. */
@@ -33,13 +36,16 @@ enum tredit_node_tag {
 
 extern const char *tredit_node_tag_names[TREDIT_NODE_TAGS];
 #define TREDIT_NODE_TAG_NAMES \
-    "undefined", "newtype", "typeref", "array", "object", "int", \
+    "placeholder", "undefined", "newtype", "typeref", "array", "object", "int", \
     "bool", "string", "union", "null", "ref", "any"
 
+extern struct tredit_type tredit_type_placeholder;
 extern struct tredit_type tredit_type_undefined;
 extern struct tredit_type tredit_type_newtype;
 extern struct tredit_type tredit_type_null;
 extern struct tredit_type tredit_type_any;
+
+extern struct tredit_node tredit_node_placeholder;
 
 
 struct tredit_type {
@@ -124,6 +130,8 @@ bool tredit_type_weak(struct tredit_type *type);
 bool tredit_node_matches_dereferenced_type(struct tredit_node *node, struct tredit_type *type, bool optional);
 bool tredit_node_matches_type(struct tredit_node *node, struct tredit_type *type);
 int tredit_node_create_default(struct tredit_type *type, struct tredit_node **node_ptr);
+struct tredit_node *tredit_node_get(struct tredit_node *node, const char *name);
+struct tredit_node *tredit_node_get_i(struct tredit_node *node, int i);
 
 void tredit_type_print(FILE *file, struct tredit_type *type, int depth);
 void tredit_node_print(FILE *file, struct tredit_node *node, int depth);

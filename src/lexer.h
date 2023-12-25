@@ -5,7 +5,7 @@
 #include <stdio.h>
 
 
-#define LEXER_SINGLE_CHARS "[]{}():=@"
+#define LEXER_SINGLE_CHARS "[]{}():=@."
 
 
 enum lexer_token_type {

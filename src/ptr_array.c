@@ -7,6 +7,11 @@
 #define PTR_ARRAY_RESIZE_AMOUNT 8
 
 
+void ptr_array_clear(struct ptr_array *array) {
+    array->len = 0;
+}
+
+
 void ptr_array_cleanup(struct ptr_array *array) {
     free(array->elems);
 }
