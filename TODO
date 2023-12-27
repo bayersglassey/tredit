@@ -12,46 +12,114 @@ DONE:
         * Value of out-of-bounds array reference, union fields other than the currently used one, etc is UNDEFINED
     * Typerefs should point to the "types" ptr_map entry, not just store the name
         * Then we can get rid of type->types
+    * String values should be const by default
+    * String nodes should never have a NULL value
+        * Default value of non-optional string is UNDEFINED
 
 TODO:
+    * FIGURE OUT UNSIGNED INTS!
+        * Currently, tredit_params_get_max doesn't work when unsigned=true and size=4,
+          because casting UINT32_MAX to int produces -1.
+          Possible solutions:
+            * Use a long int (or something signed for which UINT32_MAX remains positive)
+            * Use separate values for signed & unsigned, e.g. params->u.i.value.{s,u}
+    * Figure out weakrefs!
+        * We seem to have a syntax for them, e.g. `@n1.tilesets.0`
+        * If we don't want to use a separate node type, how will we parse them?
+          Or rather, what do we do when we parse e.g. `@n1.tilesets.0`, but that node doesn't exist yet?
+          Easiest approach is probably to build an array of weakrefs which are "filled in"
+          at the end of parsing.
+        * Need to figure out ownerships!
+            * Just implement a node-specific ownership for now
+            * Hmm ownership chain doesn't work super well with variables
+        * ISSUE: non-optional weakrefs' default value is a *new* undefined node.
+          But tredit_node_free skips nodes whose type is weak... including those
+          undefined nodes!
+          So let's figure this out. What are the meanings of node-tag vs node->type?
+          Especially when node->type is a typeref or ref.
+          And, are we sure we don't want a special WEAKREF node tag?
+            * Let's think forwards to how we want C objects to work, and make nodes
+              work that way too.
+              So for instance, REF doesn't affect how we pass objects around; it
+              just affects how they are stored / laid out in memory.
+              Like, inline struct/union vs pointer to such.
+              But when we "get a value" for structs, i.e. pass a struct into a
+              C function, we will always be using a pointer-to-struct.
+              So, WE DO NOT WANT REFS TO BE A SEPARATE NODE.
+              In fact: WE ONLY ALLOW REF-TO-STRUCT OR REF-TO-UNION.
+              Because those are the only types which can be big enough to be worth
+              allocating memory for; so they're the only types for which it's worth
+              worrying about whether they should live "inline" or not.
+              (If we wanted to be fancy, we could bother supporting
+              ref-to-fixed-length-arrays too.)
+              Also, NODES SHOULD NOT INCLUDE THEIR TYPE, since C objects won't either.
+              But nodes do need to include their tag, so we know how to interact
+              with them (e.g. inspect them, attempt to do field/index lookups, etc).
+              So, parser->nodes should be a map from names to tuples (type, node).
+            * How do union nodes work if they don't include their own type?
+              I guess they need to include all their fields.
+              But instead of using a map, they can just use an array of field names,
+              plus the index/tag & value of the current field?..
+            * Okay, so with that all in mind, how should weakrefs work right now?
+              First of all, if nodes don't include their types, then we can go
+              back to using singleton nodes, e.g. for null.
+              And undefined is just a fancy, node-specific form of null, vaguely
+              nicer for debugging purposes.
+              And so the default value of a non-optional weakref is undefined, and
+              also when parsing weakrefs, we set them to undefined before expanding
+              them at the end.
+            * If nodes don't include their types, how do we tell which fields/elems
+              are weakrefs?
+              I suppose we can use ownerships for it!.. i.e. something like
+              `node->fields.entries[i].value->ownership.owner == node` can be used
+              to check whether a field is "owned" by node.
+              Damn... that's suspiciously clever.
+              Probably we're going to run into issues with forgetting to set up
+              ownership correctly in practise...
+              I guess that's where having decent helper functions, like "append",
+              "set-field-to-default-value", etc will come in handy?..
+    * Escape sequences in strings (parsing & printing)
+        * "\n", "\"", "\\", "\xNN"
+    * Add int(unsigned=true) and int(size=N)
+        * Do these replace the "min", "max" params?.. probably
+        * When base is 2, 8, or 16, "size" attr should probably affect padding, e.g. base=16 + size=2 results in "0xNN"
     * Add MAP tag
-        * A map has arbitrary keys (names), and values of a single given type, e.g. `map() int()`
+        * A map has arbitrary names for its keys, and values of a single given type, e.g. `map() int()`
         * Maps can be used for things indexed by filename, e.g. tilesets, maps, etc
         * Maps can be used for geom2018-style "vars"
     * Don't allow ref-to-ref
         * This should simplify tredit_type_dereference and friends (weak, optional, deref)
-        * Is ref-to-array, ref-to-union, ref-to-map allowed?.. only if they're trivial to implement
+        * How about ref to other types?..
+            * Is ref-to-array, ref-to-union, ref-to-map allowed?.. only if they're trivial to implement
+            * ref-to-string is allowed; that's how optional strings are specified, e.g. `ref(optional=true) string()`
+            * ref-to-int, ref-to-bool?..
+            * I guess for each type, we should ask two questions: do weakrefs make sense, and do optional refs make sense?
     * Add tredit_{node,type}_get{_i,} functions (which can replace tredit_editor's {_get,_set}_selected_node)
 
 
 THINK ABOUT:
+    * Does ANY make sense?.. should it be ref(any=true), i.e. something like `void *`?..
     * Add .c, .h output, and probably "interfaces"!.. see below
-    * Add NAME tag
-        * Names should be arbitrary strings, including e.g. file paths
-        * Difference between STRING and NAME: former is owned (char *), latter lives in stringstore (const char *)
-            * Do we want name() or string(const=true)?.. or const by default, and string(owned=true)?..
-              I like string(owned=true), so default is const char *.
-              Biggest issue is how to show in tredit_node whether a string is editable or not.
-              Some possibilities:
-                * Separate tredit_node_tag
-                * Increase the size of tredit_node, with e.g. `struct { bool is_const; union { char *s; const char *cs; } u; } string;`
-                * Need to look at node's type (and its "owned" attr) to know whether node's string is owned
-                    * That's... not so bad, maybe. Most accesses of the string probably just
-                      need it to be a const char *, they don't need to modify it.
-            * Do we even need "owned strings" on nodes?.. and does the type system need to care about the distinction?..
-            * AH -- we should probably keep in mind that "const char *" and "const char * living in stringstore"
-              are conceptually separate things.
-              We could define "name" as "const char * living in stringstore".
+    * Add string(owned=true) at some point (maybe when we have a use case)
     * Add a binary format for dumping/loading nodes
-        * Start with all stringstore entries as NUL-terminated strings
+        * Start with all stringstore entries as NUL-terminated strings?..
+            * But then we might end up dumping extra, unused strings...
+              So I think we need to, like, create a new stringstore just for the dump?..
+              Errr but then how do we populate it? Walk the entire tree once at the start?..
         * Easiest approach for loading: produce fake lexer tokens, and use same parser!..
             * To use this approach with dumping, need to replace all our fprintf, fputs, fputc
               with lexer-based helpers. Should be doable!..
               ...but somewhat tricky to find the indices of names within stringstore.
             * Add an option to lexertool for converting between text & binary representations
+            * NOTE: I now don't think this approach is actually good. :P
         * Weakrefs' ownership chains should be stored using integer indices for fields, not names
+    * Add support for non-ref arrays?.. maps?..
+        * So in addition to ptr_{array,map}, we would have... static_{array,map}?..
 
 
+
+=====================================================================
+=== WEAKREFS ETC
 
 Allow defining nodes with refs to other nodes?..
 
@@ -339,5 +407,37 @@ So really, I think we need to load in two phases:
 * Phase 2: load weak references
 
 
+-----------------------------------------
+
+
+Imagine we have the following types of thing, saved in different files:
+    * Profiles (e.g. player's settings)
+    * Games (e.g. saved games for a given profile)
+    * Maps (which are referred to by games?..)
+Can we have weakrefs across files?.. I don't actually think so.
+So let's say, in a saved game, some entity wants to store a reference
+to the map it lives on (and the map's definition lives in a separate file).
+Can we do that?.. ah, but do we *need* to do that? Maybe a "map definition" and
+a "map instance" are different things -- defined in different files.
+In particular, a "map instance" can live in a saved game, along with the
+entities which live on it; and it refers to its "map definition" by filename only.
+...ok fine, but in C terms, a "map instance" should still have a weakref to its
+"map definition", even if tredit's type system doesn't know about it (or if the
+savefile doesn't include a serialization of that weakref!).
+So what's the nature of that?..
+
+    type map_definition {
+        filename: string()
+    }
+
+    type map_instance {
+        definition: ref(weak=true) @map_definition
+    }
+
+    # Keys are filenames
+    node map_definitions map() @map_definition {}
+
+    # An array, instead of a map: no guarantee that each definition has at most one instance?..
+    node map_instances array() @map_instance []
 
 
