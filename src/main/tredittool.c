@@ -12,6 +12,19 @@
 char buf[MAX_READ_BYTES + 1];
 
 
+/* Commandline options */
+const char *filepath = NULL;
+bool verbose_lexer = false;
+bool verbose_parser = false;
+bool print_types = false;
+bool print_nodes = false;
+bool print_hfile = false;
+bool print_cfile = false;
+bool walk_types = false;
+bool walk_nodes = false;
+const char *edit_node_name = NULL;
+
+
 static void print_help(FILE *file) {
     fprintf(file,
         "Options:\n"
@@ -54,18 +67,58 @@ static int _print_node(struct tredit_node *node, struct tredit_node *parent, int
 }
 
 
-int main(int n_args, char **args) {
-    const char *filepath = NULL;
-    bool verbose_lexer = false;
-    bool verbose_parser = false;
-    bool print_types = false;
-    bool print_nodes = false;
-    bool print_hfile = false;
-    bool print_cfile = false;
-    bool walk_types = false;
-    bool walk_nodes = false;
-    const char *edit_node_name = NULL;
+static int _parse(struct parser *parser, struct stringstore *stringstore) {
+    /* Parse */
+    if (parser_parse(parser)) {
+        fprintf(stderr,
+            "NOTE: There were parse errors (try turning on verbose output)\n");
+        return 1;
+    }
 
+    /* Print */
+    if (print_types) parser_print_types(stdout, parser);
+    if (print_nodes) parser_print_nodes(stdout, parser);
+    if (print_hfile) parser_print_hfile(stdout, parser);
+    if (print_cfile) parser_print_cfile(stdout, parser);
+    if (walk_types) {
+        for (int i = 0; i < parser->type_defs.entries.len; i++) {
+            const char *name = ptr_map_get_name_i(&parser->type_defs, i);
+            struct tredit_type *type = ptr_map_get_i(&parser->type_defs, i);
+            fprintf(stdout, "%s:\n", name);
+            if (tredit_type_walk(type, NULL, -1, NULL, 1, &_print_type, NULL) == 1) return 1;
+        }
+    }
+    if (walk_nodes) {
+        for (int i = 0; i < parser->node_defs.entries.len; i++) {
+            const char *name = ptr_map_get_name_i(&parser->node_defs, i);
+            struct tredit_node *node = ptr_map_get_i(&parser->node_defs, i);
+            fprintf(stdout, "%s:\n", name);
+            if (tredit_node_walk(node, NULL, -1, NULL, 1, &_print_node, NULL) == 1) return 1;
+        }
+    }
+
+    /* Edit */
+    if (edit_node_name) {
+        edit_node_name = stringstore_add_copy(stringstore, edit_node_name);
+        if (!edit_node_name) return 1;
+        struct parser_node_def *node_def = ptr_map_get(&parser->node_defs, edit_node_name);
+        if (!node_def) {
+            fprintf(stderr, "Couldn't find node: %s\n", edit_node_name);
+            fprintf(stderr, "Available nodes:\n");
+            for (int i = 0; i < parser->node_defs.entries.len; i++) {
+                const char *name = ptr_map_get_name_i(&parser->node_defs, i);
+                fprintf(stderr, " * %s\n", name);
+            }
+            return 1;
+        }
+        if (tredit_editor(node_def, stdin, stdout)) return 1;
+    }
+
+    return 0;
+}
+
+
+int main(int n_args, char **args) {
     int arg_i = 1;
     for (; arg_i < n_args; arg_i++) {
         char *arg = args[arg_i];
@@ -131,6 +184,7 @@ int main(int n_args, char **args) {
     }
     buf[size_read] = '\0';
 
+    int ret = 0;
     {
         struct lexer _lexer = {0}, *lexer = &_lexer;
         struct stringstore _stringstore = {0}, *stringstore = &_stringstore;
@@ -138,51 +192,7 @@ int main(int n_args, char **args) {
         lexer_init(lexer, buf, verbose_lexer? stderr: NULL);
         parser_init(parser, lexer, stringstore, verbose_parser);
 
-        /* Parse */
-        if (parser_parse(parser)) {
-            fprintf(stderr,
-                "NOTE: There were parse errors (try turning on verbose output)\n");
-            return 1;
-        }
-
-        /* Print */
-        if (print_types) parser_print_types(stdout, parser);
-        if (print_nodes) parser_print_nodes(stdout, parser);
-        if (print_hfile) parser_print_hfile(stdout, parser);
-        if (print_cfile) parser_print_cfile(stdout, parser);
-        if (walk_types) {
-            for (int i = 0; i < parser->types.entries.len; i++) {
-                const char *name = ptr_map_get_name_i(&parser->types, i);
-                struct tredit_type *type = ptr_map_get_i(&parser->types, i);
-                fprintf(stdout, "%s:\n", name);
-                if (tredit_type_walk(type, NULL, -1, NULL, 1, &_print_type, NULL) == 1) return 1;
-            }
-        }
-        if (walk_nodes) {
-            for (int i = 0; i < parser->nodes.entries.len; i++) {
-                const char *name = ptr_map_get_name_i(&parser->nodes, i);
-                struct tredit_node *node = ptr_map_get_i(&parser->nodes, i);
-                fprintf(stdout, "%s:\n", name);
-                if (tredit_node_walk(node, NULL, -1, NULL, 1, &_print_node, NULL) == 1) return 1;
-            }
-        }
-
-        /* Edit */
-        if (edit_node_name) {
-            edit_node_name = stringstore_add_copy(stringstore, edit_node_name);
-            if (!edit_node_name) return 1;
-            struct tredit_node *node = ptr_map_get(&parser->nodes, edit_node_name);
-            if (!node) {
-                fprintf(stderr, "Couldn't find node: %s\n", edit_node_name);
-                fprintf(stderr, "Available nodes:\n");
-                for (int i = 0; i < parser->nodes.entries.len; i++) {
-                    const char *name = ptr_map_get_name_i(&parser->nodes, i);
-                    fprintf(stderr, " * %s\n", name);
-                }
-                return 1;
-            }
-            if (tredit_editor(node, &parser->types, stdin, stdout)) return 1;
-        }
+        ret = _parse(parser, stringstore);
 
         parser_cleanup(parser);
         stringstore_cleanup(stringstore);
@@ -192,5 +202,5 @@ int main(int n_args, char **args) {
         perror(__func__);
         return 1;
     }
-    return 0;
+    return ret;
 }

@@ -1,6 +1,0 @@
-[row=1 col=1 pos=0 value=12 integer '12'] Got a token!
-[row=1 col=4 pos=3 value=-23 integer '-23'] Got a token!
-[row=1 col=8 pos=7 value=250 integer '0xfA'] Got a token!
-[row=1 col=13 pos=12 value=57 integer '0o71'] Got a token!
-[row=1 col=18 pos=17 value=6 integer '0b0110'] Got a token!
-[row=2 col=1 pos=24 value=0 eof ''] Got a token!

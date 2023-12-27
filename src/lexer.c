@@ -19,6 +19,11 @@ void lexer_init(struct lexer *lexer, const char *buf, FILE *logfile) {
 }
 
 
+bool lexer_error(struct lexer *lexer) {
+    return lexer->token_type == LEXER_TOKEN_TYPE_ERROR;
+}
+
+
 bool lexer_done(struct lexer *lexer) {
     return
         lexer->token_type == LEXER_TOKEN_TYPE_EOF ||

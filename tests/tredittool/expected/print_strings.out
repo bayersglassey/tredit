@@ -1,0 +1,13 @@
+type T object() {
+    s1: string()
+    s2: string(default="abc")
+    s3: ref() string()
+    s4: ref(optional=true) string()
+}
+node t1 @T {
+    s1: undefined
+    s2: "abc"
+    s3: undefined
+    s4: null
+}
+node multiline string() "line 1\nline 2"

@@ -1,0 +1,2 @@
+[row=1 col=2 pos=1 value=0 error '"Hello'] Got a token!
+Lexer error at row 1, col 2

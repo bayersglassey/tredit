@@ -3,22 +3,67 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
+#include <stdint.h>
 
 #include "tredit.h"
 
 
 const char *tredit_node_tag_names[TREDIT_NODE_TAGS] = { TREDIT_NODE_TAG_NAMES };
 
-struct tredit_type tredit_type_placeholder = { .tag = TREDIT_NODE_TAG_PLACEHOLDER };
 struct tredit_type tredit_type_undefined = { .tag = TREDIT_NODE_TAG_UNDEFINED };
 struct tredit_type tredit_type_newtype = { .tag = TREDIT_NODE_TAG_NEWTYPE };
 struct tredit_type tredit_type_null = { .tag = TREDIT_NODE_TAG_NULL };
 struct tredit_type tredit_type_any = { .tag = TREDIT_NODE_TAG_ANY };
 
-struct tredit_node tredit_node_placeholder = {
-    .tag = TREDIT_NODE_TAG_PLACEHOLDER,
-    .type = &tredit_type_placeholder
-};
+struct tredit_node tredit_node_undefined = { .tag = TREDIT_NODE_TAG_UNDEFINED };
+struct tredit_node tredit_node_null = { .tag = TREDIT_NODE_TAG_NULL };
+
+
+static bool _is_inline(int tag, struct tredit_params *params) {
+    return (
+        (
+            (tag == TREDIT_NODE_TAG_OBJECT || tag == TREDIT_NODE_TAG_UNION)
+            && params->u.o.is_inline
+        ) ||
+        (tag == TREDIT_NODE_TAG_ARRAY && params->u.a.is_inline)
+    );
+}
+
+
+int tredit_params_get_min(struct tredit_params *params) {
+    if (params->u.i.is_unsigned) {
+        return 0;
+    } else {
+        switch (params->u.i.size) {
+            case 1: return INT8_MIN;
+            case 2: return INT16_MIN;
+            case 4: return INT32_MIN;
+            /* case 8: return INT64_MIN; */ /* we only assume at least 32bit ints for now */
+            default: return INT_MIN;
+        }
+    }
+}
+
+
+int tredit_params_get_max(struct tredit_params *params) {
+    if (params->u.i.is_unsigned) {
+        switch (params->u.i.size) {
+            case 1: return UINT8_MAX;
+            case 2: return UINT16_MAX;
+            case 4: return UINT32_MAX;
+            /* case 8: return UINT64_MAX; */ /* we only assume at least 32bit ints for now */
+            default: return UINT_MAX;
+        }
+    } else {
+        switch (params->u.i.size) {
+            case 1: return INT8_MAX;
+            case 2: return INT16_MAX;
+            case 4: return INT32_MAX;
+            /* case 8: return INT64_MAX; */ /* we only assume at least 32bit ints for now */
+            default: return INT_MAX;
+        }
+    }
+}
 
 
 const char *tredit_type_tag(struct tredit_type *type) {
@@ -31,6 +76,21 @@ const char *tredit_node_tag(struct tredit_node *node) {
 }
 
 
+bool tredit_type_singleton(struct tredit_type *type) {
+    return
+        type == &tredit_type_undefined ||
+        type == &tredit_type_newtype ||
+        type == &tredit_type_null ||
+        type == &tredit_type_any;
+}
+
+
+bool tredit_type_inline(struct tredit_type *type) {
+    if (!type) return false;
+    return _is_inline(type->tag, &type->params);
+}
+
+
 struct tredit_type *tredit_type_create(enum tredit_node_tag tag) {
     struct tredit_type *type = calloc(1, sizeof(*type));
     if (!type) {
@@ -40,14 +100,33 @@ struct tredit_type *tredit_type_create(enum tredit_node_tag tag) {
         return NULL;
     }
     type->tag = tag;
-    type->min = INT_MIN;
-    type->max = INT_MAX;
-    type->len = -1;
+    if (tag == TREDIT_NODE_TAG_ARRAY) {
+        type->params.u.a.len = -1;
+    }
     return type;
 }
 
 
-struct tredit_node *tredit_node_create(enum tredit_node_tag tag, struct tredit_type *type) {
+bool tredit_node_singleton(struct tredit_node *node) {
+    return
+        node == &tredit_node_undefined ||
+        node == &tredit_node_null;
+}
+
+
+bool tredit_node_inline(struct tredit_node *node) {
+    if (!node) return false;
+    return _is_inline(node->tag, &node->params);
+}
+
+
+struct tredit_node *tredit_node_create(enum tredit_node_tag tag) {
+
+    /* Singletons: return them directly */
+    if (tag == TREDIT_NODE_TAG_UNDEFINED) return &tredit_node_undefined;
+    if (tag == TREDIT_NODE_TAG_NULL) return &tredit_node_null;
+
+    /* Create a fresh node */
     struct tredit_node *node = calloc(1, sizeof(*node));
     if (!node) {
         perror(__func__);
@@ -56,7 +135,6 @@ struct tredit_node *tredit_node_create(enum tredit_node_tag tag, struct tredit_t
         return NULL;
     }
     node->tag = tag;
-    node->type = type;
     return node;
 }
 
@@ -75,8 +153,8 @@ int tredit_type_dereference(struct tredit_type *type, struct tredit_type **type_
             }
             type = type->u.typeref->value;
         } else if (type->tag == TREDIT_NODE_TAG_REF) {
-            if (type->optional) optional = true;
-            if (type->weak) weak = true;
+            if (type->params.u.ref.optional) optional = true;
+            if (type->params.u.ref.weak) weak = true;
             type = type->u.child_type;
         } else {
             break;
@@ -146,20 +224,24 @@ int tredit_node_create_default(struct tredit_type *type, struct tredit_node **no
 
     if (underlying_type->tag == TREDIT_NODE_TAG_ANY || optional) {
         /* Default value for "any" or optional types is null */
-        node = tredit_node_create(TREDIT_NODE_TAG_NULL, type);
-        if (!node) goto err;
-        *node_ptr = node;
+        *node_ptr = &tredit_node_null;
+        return 0;
+    } else if (underlying_type->tag == TREDIT_NODE_TAG_STRING && !underlying_type->params.u.s.value) {
+        /* NULL is not a string value.
+        If type's default string value is NULL, that means there is
+        no default value. */
+        *node_ptr = &tredit_node_undefined;
         return 0;
     } else if (weak) {
         /* Default value for non-optional weakrefs is undefined */
-        node = tredit_node_create(TREDIT_NODE_TAG_UNDEFINED, type);
-        if (!node) goto err;
-        *node_ptr = node;
+        *node_ptr = &tredit_node_undefined;
         return 0;
     }
 
-    node = tredit_node_create(underlying_type->tag, type);
+    /* Create a fresh node!.. */
+    node = tredit_node_create(underlying_type->tag);
     if (!node) goto err;
+    node->params = underlying_type->params;
 
     switch (underlying_type->tag) {
         case TREDIT_NODE_TAG_OBJECT: {
@@ -183,9 +265,9 @@ int tredit_node_create_default(struct tredit_type *type, struct tredit_node **no
             }
         } break;
         case TREDIT_NODE_TAG_ARRAY: {
-            if (underlying_type->tag == TREDIT_NODE_TAG_ARRAY && underlying_type->len) {
+            if (underlying_type->tag == TREDIT_NODE_TAG_ARRAY && underlying_type->params.u.a.len >= 0) {
                 struct tredit_type *elem_type = underlying_type->u.children_type;
-                for (int i = 0; i < underlying_type->len; i++) {
+                for (int i = 0; i < underlying_type->params.u.a.len; i++) {
                     struct tredit_node *elem_node = NULL;
                     /* NOTE: error handling within the following block should
                     be done with `goto elem_err` */
@@ -204,28 +286,15 @@ int tredit_node_create_default(struct tredit_type *type, struct tredit_node **no
             }
         } break;
         case TREDIT_NODE_TAG_STRING: {
-            if (!underlying_type->u.s) {
-                /* NULL is not a string value.
-                If type's default string value is NULL, that means there is
-                no default value. */
-                node = tredit_node_create(TREDIT_NODE_TAG_UNDEFINED, type);
-                if (!node) goto err;
-            } else {
-                size_t len = strlen(underlying_type->u.s);
-                char *value_copy = malloc(len + 1);
-                if (!value_copy) {
-                    perror(__func__);
-                    goto err;
-                }
-                strcpy(value_copy, underlying_type->u.s);
-                node->u.s = value_copy;
-            }
+            /* NOTE: we handle the case when underlying_type->params.u.s.value
+            is NULL above (before bothering to create a new node) */
+            node->u.s = underlying_type->params.u.s.value;
         } break;
         case TREDIT_NODE_TAG_INTEGER: {
-            node->u.i = underlying_type->u.i;
+            node->u.i = underlying_type->params.u.i.value;
         } break;
         case TREDIT_NODE_TAG_BOOLEAN: {
-            node->u.b = underlying_type->u.b;
+            node->u.b = underlying_type->params.u.b.value;
         } break;
         default: break;
     }
@@ -268,72 +337,83 @@ struct tredit_node *tredit_node_get_i(struct tredit_node *node, int i) {
 }
 
 
+static void _print_string(FILE *file, const char *s) {
+    /* TODO: fancier stuff like escape sequences!.. */
+    fprintf(file, "\"%s\"", s);
+}
+
+
 static void _print_spaces(FILE *file, int depth) {
     for (int i = 0; i < depth; i++) fputs("    ", file);
 }
 
 
 static void _print_params(FILE *file, struct tredit_type *type) {
+    struct tredit_params *params = &type->params;
     bool first = true;
 #define PRINT_FIRST() if (first) { first = false; } else { fputc(' ', file); }
     fputc('(', file);
-    if (type->tag == TREDIT_NODE_TAG_INTEGER && type->min > INT_MIN) {
-        PRINT_FIRST()
-        fprintf(file, "min=%i", type->min);
-    }
-    if (type->tag == TREDIT_NODE_TAG_INTEGER && type->max < INT_MAX) {
-        PRINT_FIRST()
-        fprintf(file, "max=%i", type->max);
-    }
-    if (type->tag == TREDIT_NODE_TAG_ARRAY && type->len >= 0) {
-        PRINT_FIRST()
-        fprintf(file, "len=%i", type->len);
-    }
-    if (type->base) {
-        PRINT_FIRST()
-        fprintf(file, "base=%i", type->base);
-    }
-    if (type->wrap) {
-        PRINT_FIRST()
-        fprintf(file, "wrap=true");
-    }
-    if (type->bit) {
-        PRINT_FIRST()
-        fprintf(file, "bit=true");
-    }
-    if (type->is_inline) {
-        PRINT_FIRST()
-        fprintf(file, "inline=true");
-    }
-    if (type->optional) {
-        PRINT_FIRST()
-        fprintf(file, "optional=true");
-    }
-    if (type->weak) {
-        PRINT_FIRST()
-        fprintf(file, "weak=true");
-    }
-    if (type->noweakrefs) {
-        PRINT_FIRST()
-        fprintf(file, "noweakrefs=true");
-    }
     switch (type->tag) {
-        case TREDIT_NODE_TAG_STRING: {
-            if (type->u.s) {
+        case TREDIT_NODE_TAG_INTEGER: {
+            if (params->u.i.base) {
                 PRINT_FIRST()
-                fprintf(file, "default=\"%s\"", type->u.s);
+                fprintf(file, "base=%i", params->u.i.base);
+            }
+            if (params->u.i.size) {
+                PRINT_FIRST()
+                fprintf(file, "size=%i", params->u.i.size);
+            }
+            if (params->u.i.is_unsigned) {
+                PRINT_FIRST()
+                fprintf(file, "unsigned=true");
+            }
+            if (params->u.i.value) {
+                PRINT_FIRST()
+                fprintf(file, "default=%i", params->u.i.value);
             }
         } break;
-        case TREDIT_NODE_TAG_INTEGER: {
-            if (type->u.i) {
+        case TREDIT_NODE_TAG_ARRAY: {
+            if (params->u.a.len >= 0) {
                 PRINT_FIRST()
-                fprintf(file, "default=%i", type->u.i);
+                fprintf(file, "len=%i", params->u.a.len);
+            }
+            if (params->u.a.is_inline) {
+                PRINT_FIRST()
+                fprintf(file, "inline=true");
+            }
+        } break;
+        case TREDIT_NODE_TAG_OBJECT:
+        case TREDIT_NODE_TAG_UNION: {
+            if (params->u.o.noweakrefs) {
+                PRINT_FIRST()
+                fprintf(file, "noweakrefs=true");
+            }
+            if (params->u.o.is_inline) {
+                PRINT_FIRST()
+                fprintf(file, "inline=true");
             }
         } break;
         case TREDIT_NODE_TAG_BOOLEAN: {
-            if (type->u.b) {
+            if (params->u.b.value) {
                 PRINT_FIRST()
                 fprintf(file, "default=true");
+            }
+        } break;
+        case TREDIT_NODE_TAG_STRING: {
+            if (params->u.s.value) {
+                PRINT_FIRST()
+                fputs("default=", file);
+                _print_string(file, params->u.s.value);
+            }
+        } break;
+        case TREDIT_NODE_TAG_REF: {
+            if (params->u.ref.optional) {
+                PRINT_FIRST()
+                fprintf(file, "optional=true");
+            }
+            if (params->u.ref.weak) {
+                PRINT_FIRST()
+                fprintf(file, "weak=true");
             }
         } break;
         default: break;
@@ -396,29 +476,25 @@ void tredit_type_print(FILE *file, struct tredit_type *type, int depth) {
 }
 
 
+static void _print_weakref(FILE *file, struct tredit_node *node) {
+    /* TODO: print something like @a.b.c or whatever */
+    fputs("WEAKREF", file);
+}
+
+
 void tredit_node_print(FILE *file, struct tredit_node *node, int depth) {
     if (!node) {
         fputs("NULL", file);
         return;
     }
-    struct tredit_type *type = node->type;
-    struct tredit_type *underlying_type;
-    bool weak;
-    if (tredit_type_dereference(type, &underlying_type, NULL, &weak)) {
-        /* We're just printing, so better to print even typerefs
-        which can't be dereferenced properly, might come in handy while
-        debugging someday... */
-        underlying_type = NULL;
-    }
 
-    if (weak) {
-        /* TODO: print something like @a.b.c or whatever */
-        fputs("WEAKREF", file);
-        return;
-    }
+    bool is_inline = tredit_node_inline(node);
 
-    bool is_inline = underlying_type && underlying_type->is_inline;
-    bool bit = underlying_type && underlying_type->bit;
+#   define PRINT_SUBNODE(_SUBNODE) if (_SUBNODE && _SUBNODE->ownership.owner != node) { \
+        _print_weakref(file, _SUBNODE); \
+    } else { \
+        tredit_node_print(file, _SUBNODE, is_inline? depth: depth + 1); \
+    }
 
     switch (node->tag) {
         case TREDIT_NODE_TAG_OBJECT: {
@@ -485,10 +561,13 @@ void tredit_node_print(FILE *file, struct tredit_node *node, int depth) {
             fputc('}', file);
         } break;
         case TREDIT_NODE_TAG_STRING: {
-            fprintf(file, "\"%s\"", node->u.s? node->u.s: "");
+            /* NOTE: node->u.s should never be NULL! */
+            if (node->u.s) _print_string(file, node->u.s);
+            else fputs("NULL", file);
         } break;
         case TREDIT_NODE_TAG_INTEGER: {
-            if (type->base == 2) {
+            int base = node->params.u.i.base;
+            if (base == 2) {
                 int value = node->u.i;
                 if (!value) {
                     fputs("0b0", file);
@@ -506,14 +585,14 @@ void tredit_node_print(FILE *file, struct tredit_node *node, int depth) {
                     }
                     fprintf(file, "0b%s", buf + i);
                 }
-            } else if (type->base == 8) {
+            } else if (base == 8) {
                 int value = node->u.i;
                 if (value < 0) {
                     fputc('-', file);
                     value = -value;
                 }
                 fprintf(file, "0o%o", value);
-            } else if (type->base == 16) {
+            } else if (base == 16) {
                 int value = node->u.i;
                 if (value < 0) {
                     fputc('-', file);
@@ -525,8 +604,7 @@ void tredit_node_print(FILE *file, struct tredit_node *node, int depth) {
             }
         } break;
         case TREDIT_NODE_TAG_BOOLEAN: {
-            if (bit) fputs(node->u.b? "1": "0", file);
-            else fputs(node->u.b? "true": "false", file);
+            fputs(node->u.b? "true": "false", file);
         } break;
         case TREDIT_NODE_TAG_NULL: {
             fputs("null", file);
@@ -566,13 +644,7 @@ static void tredit_type_cleanup(struct tredit_type *type) {
 
 void tredit_type_free(struct tredit_type *type) {
     if (!type) return;
-    if (
-        type->tag == TREDIT_NODE_TAG_PLACEHOLDER ||
-        type->tag == TREDIT_NODE_TAG_UNDEFINED ||
-        type->tag == TREDIT_NODE_TAG_NEWTYPE ||
-        type->tag == TREDIT_NODE_TAG_NULL ||
-        type->tag == TREDIT_NODE_TAG_ANY
-    ) {
+    if (tredit_type_singleton(type)) {
         /* Don't free the singletons! */
     } else {
         tredit_type_cleanup(type);
@@ -608,13 +680,7 @@ static void tredit_node_cleanup(struct tredit_node *node) {
 
 void tredit_node_free(struct tredit_node *node) {
     if (!node) return;
-    if (tredit_type_weak(node->type)) {
-        /* Weakrefs are not owned, and should therefore not be cleaned up! */
-        return;
-    }
-    if (
-        node->tag == TREDIT_NODE_TAG_PLACEHOLDER
-    ) {
+    if (tredit_node_singleton(node)) {
         /* Don't free the singletons! */
     } else {
         tredit_node_cleanup(node);

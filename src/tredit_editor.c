@@ -12,6 +12,7 @@
 
 struct stack_elem {
     struct tredit_node *node; /* weakref */
+    struct tredit_type *type; /* weakref */
 
     /* Index of selected child (array element or object field).
     The child node should be the next one down in the stack. */
@@ -19,16 +20,17 @@ struct stack_elem {
 };
 
 
-static struct stack_elem *create_stack_elem(struct tredit_node *node) {
+static struct stack_elem *create_stack_elem(struct tredit_node *node, struct tredit_type *type) {
     struct stack_elem *stack_elem = malloc(sizeof(*stack_elem));
     if (!stack_elem) {
         perror(__func__);
         return NULL;
     }
     stack_elem->node = node;
-    struct tredit_type *type = tredit_type_deref(node->type);
-    if (type && type->tag == TREDIT_NODE_TAG_UNION) {
-        stack_elem->selected_i = ptr_map_indexof(&type->u.fields, node->u.u.tag);
+    stack_elem->type = type;
+    struct tredit_type *underlying_type = tredit_type_deref(type);
+    if (underlying_type && underlying_type->tag == TREDIT_NODE_TAG_UNION) {
+        stack_elem->selected_i = ptr_map_indexof(&underlying_type->u.fields, node->u.u.tag);
     } else {
         stack_elem->selected_i = 0;
     }
@@ -42,7 +44,7 @@ static int stack_elem_len(struct stack_elem *stack_elem) {
     } else if (stack_elem->node->tag == TREDIT_NODE_TAG_ARRAY) {
         return stack_elem->node->u.children.len;
     } else if (stack_elem->node->tag == TREDIT_NODE_TAG_UNION) {
-        struct tredit_type *type = tredit_type_deref(stack_elem->node->type);
+        struct tredit_type *type = tredit_type_deref(stack_elem->type);
         if (type) return type->u.fields.entries.len;
     }
     return -1;
@@ -58,10 +60,24 @@ static struct tredit_node *_get_selected_node(struct stack_elem *stack_elem) {
         if (!node->u.children.len) return NULL;
         return node->u.children.elems[stack_elem->selected_i];
     } else if (node->tag == TREDIT_NODE_TAG_UNION) {
-        struct tredit_type *type = tredit_type_deref(stack_elem->node->type);
+        struct tredit_type *type = tredit_type_deref(stack_elem->type);
         if (!type) return node->u.u.child;
         const char *selected_tag = ptr_map_get_name_i(&type->u.fields, stack_elem->selected_i);
         if (node->u.u.tag == selected_tag) return node->u.u.child;
+    }
+    return NULL;
+}
+
+
+static struct tredit_type *_get_selected_type(struct stack_elem *stack_elem) {
+    struct tredit_type *type = stack_elem->type;
+    if (type->tag == TREDIT_NODE_TAG_OBJECT) {
+        if (!type->u.fields.entries.len) return NULL;
+        return ptr_map_get_i(&type->u.fields, stack_elem->selected_i);
+    } else if (type->tag == TREDIT_NODE_TAG_ARRAY) {
+        return type->u.child_type;
+    } else if (type->tag == TREDIT_NODE_TAG_UNION) {
+        return ptr_map_get_i(&type->u.fields, stack_elem->selected_i);
     }
     return NULL;
 }
@@ -82,7 +98,7 @@ static int _set_selected_node(struct stack_elem *stack_elem, struct tredit_node 
             node->u.children.elems[stack_elem->selected_i] = new_node;
         }
     } else if (node->tag == TREDIT_NODE_TAG_UNION) {
-        struct tredit_type *type = tredit_type_deref(stack_elem->node->type);
+        struct tredit_type *type = tredit_type_deref(stack_elem->type);
         if (type) {
             const char *selected_tag = ptr_map_get_name_i(&type->u.fields, stack_elem->selected_i);
             node->u.u.tag = selected_tag;
@@ -94,8 +110,7 @@ static int _set_selected_node(struct stack_elem *stack_elem, struct tredit_node 
 
 
 static void _render_child(struct tredit_node *child, FILE *outfile) {
-    struct tredit_type *type = tredit_type_deref(child->type);
-    if (type && type->is_inline) {
+    if (tredit_node_inline(child)) {
         tredit_node_print(outfile, child, 0);
     } else if (child->tag == TREDIT_NODE_TAG_OBJECT) {
         fputs(child->u.fields.entries.len? "{ ... }": "{}", outfile);
@@ -132,6 +147,7 @@ static void render_stack(struct ptr_array *stack, FILE *outfile) {
     /* Render the last node in the stack (the "current node") */
     struct stack_elem *stack_elem = stack->elems[stack->len - 1];
     struct tredit_node *node = stack_elem->node;
+    struct tredit_type *type = stack_elem->type;
     if (node->tag == TREDIT_NODE_TAG_OBJECT) {
         fputs("{\n", outfile);
         for (int i = 0; i < node->u.fields.entries.len; i++) {
@@ -157,10 +173,10 @@ static void render_stack(struct ptr_array *stack, FILE *outfile) {
         fputs("]\n", outfile);
     } else if (node->tag == TREDIT_NODE_TAG_UNION) {
         fputs("union {\n", outfile);
-        struct tredit_type *type = tredit_type_deref(node->type);
-        if (type) {
-            for (int i = 0; i < type->u.fields.entries.len; i++) {
-                const char *field_name = ptr_map_get_name_i(&type->u.fields, i);
+        struct tredit_type *underlying_type = tredit_type_deref(type);
+        if (underlying_type) {
+            for (int i = 0; i < underlying_type->u.fields.entries.len; i++) {
+                const char *field_name = ptr_map_get_name_i(&underlying_type->u.fields, i);
                 fputs("  ", outfile);
                 fputc(stack_elem->selected_i == i? SELECTED_CHAR: UNSELECTED_CHAR, outfile);
                 fprintf(outfile, " %s: ", field_name);
@@ -196,10 +212,10 @@ static bool _node_contains(struct tredit_node *container_node, struct tredit_nod
 }
 
 
-int tredit_editor(struct tredit_node *root_node, struct ptr_map *types, FILE *infile, FILE *outfile) {
+int tredit_editor(struct parser_node_def *root_node_def, FILE *infile, FILE *outfile) {
     int err = 0;
     struct ptr_array _stack = {0}, *stack = &_stack; /* struct stack_elem */
-    struct stack_elem *root_stack_elem = create_stack_elem(root_node);
+    struct stack_elem *root_stack_elem = create_stack_elem(root_node_def->node, root_node_def->type);
     if (!root_stack_elem) goto err;
     if (ptr_array_append(stack, root_stack_elem)) goto err;
 
@@ -219,7 +235,9 @@ int tredit_editor(struct tredit_node *root_node, struct ptr_map *types, FILE *in
 
         struct stack_elem *stack_elem = stack->elems[stack->len - 1];
         struct tredit_node *node = stack_elem->node;
+        struct tredit_type *type = stack_elem->type;
         struct tredit_node *selected_node = _get_selected_node(stack_elem);
+        struct tredit_type *selected_type = _get_selected_type(stack_elem);
 
         switch (c) {
             case EOF:
@@ -257,7 +275,7 @@ int tredit_editor(struct tredit_node *root_node, struct ptr_map *types, FILE *in
                 if (!selected_node) {
                     fprintf(outfile, "No selected node\n");
                 } else if (selected_node->tag == TREDIT_NODE_TAG_OBJECT || selected_node->tag == TREDIT_NODE_TAG_ARRAY) {
-                    struct stack_elem *new_stack_elem = create_stack_elem(selected_node);
+                    struct stack_elem *new_stack_elem = create_stack_elem(selected_node, selected_type);
                     if (!new_stack_elem) goto err;
                     if (ptr_array_append(stack, new_stack_elem)) goto err;
                 } else {
@@ -299,7 +317,7 @@ int tredit_editor(struct tredit_node *root_node, struct ptr_map *types, FILE *in
                     fprintf(outfile, "Can't paste a node over its container!\n");
                     continue;
                 }
-                if (tredit_type_weak(selected_node->type)) {
+                if (tredit_type_weak(selected_type)) {
                     /* Paste weakref */
                     fprintf(outfile, "NOT IMPLEMENTED\n");
                 } else {
@@ -348,9 +366,8 @@ int tredit_editor(struct tredit_node *root_node, struct ptr_map *types, FILE *in
                     continue;
                 }
 
-                struct tredit_type *type;
-                if (tredit_type_dereference(node->type, &type, NULL, NULL)) goto err;
-                struct tredit_type *new_type = type? type->u.child_type: NULL;
+                struct tredit_type *underlying_type = tredit_type_deref(type);
+                struct tredit_type *new_type = underlying_type? underlying_type->u.child_type: NULL;
                 struct tredit_node *new_node;
                 if (tredit_node_create_default(new_type, &new_node)) goto err;
                 {

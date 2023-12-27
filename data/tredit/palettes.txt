@@ -2,27 +2,21 @@
 ## This is an example of a palette structure
 #
 
+type rgb int(unsigned=true size=1 base=16)
+
 type palette {
     filename: string()
     keyframes: array() type palette_keyframe {
-        frame_i: int(min=0)
+        frame_i: int()
         transformations: array() type palette_transformation {
             transform: type palette_transformation_transform {
-                target: object(inline=true) {
-                    r: int(min=0 max=255)
-                    g: int(min=0 max=255)
-                    b: int(min=0 max=255)
-                }
-                amount: object(inline=true) {
-                    r: int(min=0 max=255)
-                    g: int(min=0 max=255)
-                    b: int(min=0 max=255)
-                }
+                target: @rgb
+                amount: @rgb
             }
             filter: type palette_transformation_filter {
-                hue: array(inline=true len=16) bool(bit=true)
-                lum: array(inline=true len=4) bool(bit=true)
-                dir: array(inline=true len=4) bool(bit=true default=true)
+                hue: int(unsigned=true size=4 base=2)
+                lum: int(unsigned=true size=1 base=2)
+                dir: int(unsigned=true size=1 base=2 default=0b1111)
             }
         }
     }
@@ -37,13 +31,13 @@ node palettes array() @palette [
                 transformations: [
                     {
                         transform: {
-                            target: {r:255 g:000 b:000}
-                            amount: {r:128 g:000 b:000}
+                            target: 0xFF0000
+                            amount: 0x800000
                         }
                         filter: {
-                            hue: [0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0]
-                            lum: [0 1 1 1]
-                            dir: [1 0 0 0]
+                            hue: 0b0010000000000000
+                            lum: 0b0111
+                            dir: 0b1000
                         }
                     }
                 ]

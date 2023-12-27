@@ -20,7 +20,7 @@ struct parser_weakref {
     struct tredit_node **node_ptr;
         /* At the end of parsing, once we know the actual node for this
         weakref, we assign it to *node_ptr, which we expect to have been
-        left NULL until now (or set to &tredit_node_placeholder or
+        left NULL until now (or set to &tredit_node_undefined or
         something). */
     struct ptr_array parts; /* struct parser_weakref_part */
 };
@@ -62,15 +62,16 @@ static void _print_weakref(FILE *file, struct parser_weakref *weakref) {
 }
 
 
-static int _lookup_weakref(struct ptr_map *nodes, struct parser_weakref *weakref, struct tredit_node **node_ptr) {
+static int _lookup_weakref(struct ptr_map *node_defs, struct parser_weakref *weakref, struct tredit_node **node_ptr) {
     struct tredit_node *node = NULL;
     for (int i = 0; i < weakref->parts.len; i++) {
         struct parser_weakref_part *part = weakref->parts.elems[i];
         /* Within this block, errors should be handled with `goto part_err` */
         switch (part->ownership_type) {
             case TREDIT_OWNERSHIP_TYPE_TOPLEVEL: {
-                node = ptr_map_get(nodes, part->u.name);
-                if (!node) goto part_err;
+                struct parser_node_def *def = ptr_map_get(node_defs, part->u.name);
+                if (!def) goto part_err;
+                node = def->node;
             } break;
             case TREDIT_OWNERSHIP_TYPE_FIELD: {
                 node = tredit_node_get(node, part->u.name);
@@ -106,24 +107,23 @@ void parser_cleanup(struct parser *parser) {
     ptr_array_cleanup(&parser->weakrefs);
 
     /* Cleanup nodes */
-    for (int i = 0; i < parser->nodes.entries.len; i++) {
-        struct tredit_node *node = ptr_map_get_i(&parser->nodes, i);
-        struct tredit_type *type = node->type;
-        tredit_node_free(node);
-        /* NOTE: nodes in parser->nodes own their types */
-        tredit_type_free(type);
+    for (int i = 0; i < parser->node_defs.entries.len; i++) {
+        struct parser_node_def *def = ptr_map_get_i(&parser->node_defs, i);
+        tredit_node_free(def->node);
+        tredit_type_free(def->type);
+        free(def);
     }
-    ptr_map_cleanup(&parser->nodes);
+    ptr_map_cleanup(&parser->node_defs);
 
     /* Cleanup types */
     /* NOTE: this needs to happen *after* nodes are cleaned up, because
     cleaning up nodes may involve checking their types!
     E.g. nodes being weakly referred to are not cleaned up. */
-    for (int i = 0; i < parser->types.entries.len; i++) {
-        struct tredit_type *type = ptr_map_get_i(&parser->types, i);
+    for (int i = 0; i < parser->type_defs.entries.len; i++) {
+        struct tredit_type *type = ptr_map_get_i(&parser->type_defs, i);
         tredit_type_free(type);
     }
-    ptr_map_cleanup(&parser->types);
+    ptr_map_cleanup(&parser->type_defs);
 }
 
 
@@ -258,78 +258,145 @@ static int _parser_get_param(struct parser *parser, const char **param_ptr) {
 
 static int _parser_parse_params(struct parser *parser, struct tredit_type *type) {
     struct lexer *lexer = parser->lexer;
+    struct tredit_params *params = &type->params;
     if (_parser_expect_char(parser, '(')) return 1;
     if (_parser_next(parser)) return 1;
     while (!lexer_token_equals_char(lexer, ')')) {
         const char *param;
         if (_parser_get_param(parser, &param)) return 1;
-        if (!strcmp(param, "default")) {
-            switch (type->tag) {
-                case TREDIT_NODE_TAG_STRING: {
-                    if (_parser_get_string(parser, &type->u.s)) return 1;
+
+        switch (type->tag) {
+            case TREDIT_NODE_TAG_INTEGER: {
+                if (!strcmp(param, "base")) {
+                    int base;
+                    if (_parser_get_int(parser, &base)) return 1;
                     if (_parser_next(parser)) return 1;
-                } break;
-                case TREDIT_NODE_TAG_INTEGER: {
-                    if (_parser_get_int(parser, &type->u.i)) return 1;
+                    if (base != 2 && base != 8 && base != 16) {
+                        lexer_info(stderr, lexer);
+                        fprintf(stderr, "Only base 2, 8, or 16 are allowed, but got: %i\n", base);
+                        return 1;
+                    }
+                    params->u.i.base = base;
+                } else if (!strcmp(param, "size")) {
+                    int size;
+                    if (_parser_get_int(parser, &size)) return 1;
                     if (_parser_next(parser)) return 1;
-                } break;
-                case TREDIT_NODE_TAG_BOOLEAN: {
-                    if (_parser_get_bool(parser, &type->u.b)) return 1;
+                    if (size != 0 && size != 1 && size != 2 && size != 4) {
+                        lexer_info(stderr, lexer);
+                        fprintf(stderr, "Only size 0, 1, 2, 4 are allowed, but got: %i\n", size);
+                        return 1;
+                    }
+                    params->u.i.size = size;
+                } else if (!strcmp(param, "unsigned")) {
+                    if (_parser_get_bool(parser, &params->u.i.is_unsigned)) return 1;
                     if (_parser_next(parser)) return 1;
-                } break;
-                default: {
+                } else if (!strcmp(param, "default")) {
+                    if (_parser_get_int(parser, &params->u.i.value)) return 1;
+                    if (_parser_next(parser)) return 1;
+                } else {
                     lexer_info(stderr, lexer);
-                    fprintf(stderr, "Can't specify a default for '%s' types\n",
-                        tredit_type_tag(type));
+                    fprintf(stderr, "Not a recognized %s parameter: '%s'\n",
+                        tredit_type_tag(type),
+                        param);
                     return 1;
-                } break;
-            }
-        } else if (!strcmp(param, "min")) {
-            if (_parser_get_int(parser, &type->min)) return 1;
-            if (_parser_next(parser)) return 1;
-        } else if (!strcmp(param, "max")) {
-            if (_parser_get_int(parser, &type->max)) return 1;
-            if (_parser_next(parser)) return 1;
-        } else if (!strcmp(param, "len")) {
-            if (_parser_get_int(parser, &type->len)) return 1;
-            if (_parser_next(parser)) return 1;
-        } else if (!strcmp(param, "base")) {
-            int base;
-            if (_parser_get_int(parser, &base)) return 1;
-            if (_parser_next(parser)) return 1;
-            if (base != 2 && base != 8 && base != 16) {
+                }
+            } break;
+            case TREDIT_NODE_TAG_ARRAY: {
+                if (!strcmp(param, "len")) {
+                    if (_parser_get_int(parser, &params->u.a.len)) return 1;
+                    if (_parser_next(parser)) return 1;
+                } else if (!strcmp(param, "inline")) {
+                    if (_parser_get_bool(parser, &params->u.a.is_inline)) return 1;
+                    if (_parser_next(parser)) return 1;
+                } else {
+                    lexer_info(stderr, lexer);
+                    fprintf(stderr, "Not a recognized %s parameter: '%s'\n",
+                        tredit_type_tag(type),
+                        param);
+                    return 1;
+                }
+            } break;
+            case TREDIT_NODE_TAG_OBJECT:
+            case TREDIT_NODE_TAG_UNION: {
+                if (!strcmp(param, "noweakrefs")) {
+                    if (_parser_get_bool(parser, &params->u.o.noweakrefs)) return 1;
+                    if (_parser_next(parser)) return 1;
+                } else if (!strcmp(param, "inline")) {
+                    if (_parser_get_bool(parser, &params->u.o.is_inline)) return 1;
+                    if (_parser_next(parser)) return 1;
+                } else {
+                    lexer_info(stderr, lexer);
+                    fprintf(stderr, "Not a recognized %s parameter: '%s'\n",
+                        tredit_type_tag(type),
+                        param);
+                    return 1;
+                }
+            } break;
+            case TREDIT_NODE_TAG_BOOLEAN: {
+                if (!strcmp(param, "default")) {
+                    if (_parser_get_bool(parser, &params->u.b.value)) return 1;
+                    if (_parser_next(parser)) return 1;
+                } else {
+                    lexer_info(stderr, lexer);
+                    fprintf(stderr, "Not a recognized %s parameter: '%s'\n",
+                        tredit_type_tag(type),
+                        param);
+                    return 1;
+                }
+            } break;
+            case TREDIT_NODE_TAG_STRING: {
+                if (!strcmp(param, "default")) {
+                    if (_parser_get_string(parser, &params->u.s.value)) return 1;
+                    if (_parser_next(parser)) return 1;
+                } else {
+                    lexer_info(stderr, lexer);
+                    fprintf(stderr, "Not a recognized %s parameter: '%s'\n",
+                        tredit_type_tag(type),
+                        param);
+                    return 1;
+                }
+            } break;
+            case TREDIT_NODE_TAG_REF: {
+                if (!strcmp(param, "optional")) {
+                    if (_parser_get_bool(parser, &params->u.ref.optional)) return 1;
+                    if (_parser_next(parser)) return 1;
+                } else if (!strcmp(param, "weak")) {
+                    if (_parser_get_bool(parser, &params->u.ref.weak)) return 1;
+                    if (_parser_next(parser)) return 1;
+                } else {
+                    lexer_info(stderr, lexer);
+                    fprintf(stderr, "Not a recognized %s parameter: '%s'\n",
+                        tredit_type_tag(type),
+                        param);
+                    return 1;
+                }
+            } break;
+            default: {
                 lexer_info(stderr, lexer);
-                fprintf(stderr, "Only base 2, 8, or 16 are allowed, but got: %i\n", base);
+                fprintf(stderr, "Not a recognized %s parameter: '%s'\n",
+                    tredit_type_tag(type),
+                    param);
                 return 1;
-            }
-            type->base = base;
-        } else if (!strcmp(param, "wrap")) {
-            if (_parser_get_bool(parser, &type->wrap)) return 1;
-            if (_parser_next(parser)) return 1;
-        } else if (!strcmp(param, "bit")) {
-            if (_parser_get_bool(parser, &type->bit)) return 1;
-            if (_parser_next(parser)) return 1;
-        } else if (!strcmp(param, "inline")) {
-            if (_parser_get_bool(parser, &type->is_inline)) return 1;
-            if (_parser_next(parser)) return 1;
-        } else if (!strcmp(param, "optional")) {
-            if (_parser_get_bool(parser, &type->optional)) return 1;
-            if (_parser_next(parser)) return 1;
-        } else if (!strcmp(param, "weak")) {
-            if (_parser_get_bool(parser, &type->weak)) return 1;
-            if (_parser_next(parser)) return 1;
-        } else if (!strcmp(param, "noweakrefs")) {
-            if (_parser_get_bool(parser, &type->noweakrefs)) return 1;
-            if (_parser_next(parser)) return 1;
-        } else {
+            } break;
+        }
+    }
+    if (_parser_next(parser)) return 1; /* Eat the ')' */
+
+    if (type->tag == TREDIT_NODE_TAG_INTEGER) {
+        int value = params->u.i.value;
+        int min = tredit_params_get_min(params);
+        int max = tredit_params_get_max(params);
+        if (value < min) {
             lexer_info(stderr, lexer);
-            fprintf(stderr, "Not a recognized %s parameter: '%s'\n",
-                tredit_type_tag(type),
-                param);
+            fprintf(stderr, "Default value %i is below minimum: %i\n", value, min);
+            return 1;
+        } else if (value > max) {
+            lexer_info(stderr, lexer);
+            fprintf(stderr, "Default value %i is above maximum: %i\n", value, max);
             return 1;
         }
     }
-    if (_parser_next(parser)) return 1;
+
     return 0;
 }
 
@@ -342,7 +409,7 @@ static int _parser_get_typedef(struct parser *parser, const char **name_ptr, str
     }
     const char *name;
     if (_parser_get_name(parser, &name)) return 1;
-    struct tredit_type *type = ptr_map_get(&parser->types, name);
+    struct tredit_type *type = ptr_map_get(&parser->type_defs, name);
     if (type && type->tag != TREDIT_NODE_TAG_NEWTYPE) {
         lexer_info(stderr, lexer);
         fprintf(stderr, "Redefinition of type '%s'\n",
@@ -354,7 +421,7 @@ static int _parser_get_typedef(struct parser *parser, const char **name_ptr, str
         done with `goto type_err` */
         if (_parser_next(parser)) goto type_err;
         if (_parser_get_type(parser, &type)) goto type_err;
-        if (ptr_map_set(&parser->types, name, type)) goto type_err;
+        if (ptr_map_set(&parser->type_defs, name, type)) goto type_err;
     }
     if (parser->verbose) {
         lexer_info(stderr, lexer);
@@ -500,10 +567,10 @@ static int _parser_get_type(struct parser *parser, struct tredit_type **type_ptr
         if (_parser_get_name(parser, &type_name)) goto err;
         if (_parser_next(parser)) goto err;
         /* Get/create ref'd type */
-        struct ptr_map_entry *typeref = ptr_map_get_entry(&parser->types, type_name);
+        struct ptr_map_entry *typeref = ptr_map_get_entry(&parser->type_defs, type_name);
         if (!typeref) {
-            if (ptr_map_set(&parser->types, type_name, &tredit_type_newtype)) goto err;
-            typeref = ptr_map_get_entry(&parser->types, type_name);
+            if (ptr_map_set(&parser->type_defs, type_name, &tredit_type_newtype)) goto err;
+            typeref = ptr_map_get_entry(&parser->type_defs, type_name);
         }
         type = tredit_type_create(TREDIT_NODE_TAG_TYPEREF);
         if (!type) goto err;
@@ -515,7 +582,7 @@ static int _parser_get_type(struct parser *parser, struct tredit_type **type_ptr
         if (_parser_get_typedef(parser, &type_name, NULL)) goto err;
         /* Guaranteed to find a map entry, since _parser_get_typedef was
         successful */
-        struct ptr_map_entry *entry = ptr_map_get_entry(&parser->types, type_name);
+        struct ptr_map_entry *entry = ptr_map_get_entry(&parser->type_defs, type_name);
         /* Create typeref */
         type = tredit_type_create(TREDIT_NODE_TAG_TYPEREF);
         if (!type) goto err;
@@ -650,8 +717,7 @@ static int _parser_get_node(
             lexer_info(stderr, lexer);
             fprintf(stderr, "Parsing a null...\n");
         }
-        node = tredit_node_create(TREDIT_NODE_TAG_NULL, type);
-        if (!node) goto err;
+        node = &tredit_node_null;
         if (_parser_next(parser)) goto err;
     } else if (lexer_token_equals_char(lexer, '{')) {
         /* Parse an object */
@@ -659,7 +725,7 @@ static int _parser_get_node(
             lexer_info(stderr, lexer);
             fprintf(stderr, "Parsing an object...\n");
         }
-        node = tredit_node_create(TREDIT_NODE_TAG_OBJECT, type);
+        node = tredit_node_create(TREDIT_NODE_TAG_OBJECT);
         if (!node) goto err;
         if (_parser_next(parser)) goto err;
         if (underlying_type->tag == TREDIT_NODE_TAG_OBJECT) {
@@ -680,8 +746,8 @@ static int _parser_get_node(
             struct tredit_node *field_node = NULL;
             struct tredit_type *field_type = &tredit_type_any;
             if (_parser_get_name(parser, &field_name)) goto err;
-            /* NOTE: we use ptr_map_get, not ptr_map_has, since NULL fields
-            may have been added according to node->type's fields */
+            /* NOTE: we use ptr_map_get, not ptr_map_has, since map entries
+            with a value of NULL have been added for all of type's fields */
             if (ptr_map_get(&node->u.fields, field_name)) {
                 lexer_info(stderr, lexer);
                 fprintf(stderr, "Redefinition of field '%s'\n",
@@ -705,7 +771,7 @@ static int _parser_get_node(
                 struct parser_weakref *weakref;
                 if (_parser_get_node(parser, field_type, &field_node, &weakref)) goto field_err;
                 if (weakref) {
-                    if (ptr_map_set(&node->u.fields, field_name, &tredit_node_placeholder)) goto field_err;
+                    if (ptr_map_set(&node->u.fields, field_name, &tredit_node_undefined)) goto field_err;
                     weakref->node_ptr = (struct tredit_node **)&ptr_map_get_entry(&node->u.fields, field_name)->value;
                 } else {
                     field_node->ownership.ownership_type = TREDIT_OWNERSHIP_TYPE_FIELD;
@@ -756,7 +822,7 @@ static int _parser_get_node(
             lexer_info(stderr, lexer);
             fprintf(stderr, "Parsing an array...\n");
         }
-        node = tredit_node_create(TREDIT_NODE_TAG_ARRAY, type);
+        node = tredit_node_create(TREDIT_NODE_TAG_ARRAY);
         if (!node) goto err;
         if (_parser_next(parser)) goto err;
         struct tredit_type *elem_type = &tredit_type_any;
@@ -778,7 +844,7 @@ static int _parser_get_node(
                 struct parser_weakref *weakref;
                 if (_parser_get_node(parser, elem_type, &elem_node, &weakref)) goto elem_err;
                 if (weakref) {
-                    if (ptr_array_append(&node->u.children, &tredit_node_placeholder)) goto elem_err;
+                    if (ptr_array_append(&node->u.children, &tredit_node_undefined)) goto elem_err;
                     weakref->node_ptr = (struct tredit_node **)&node->u.children.elems[node->u.children.len - 1];
                 } else {
                     if (ptr_array_append(&node->u.children, elem_node)) goto elem_err;
@@ -804,12 +870,12 @@ static int _parser_get_node(
         if (_parser_next(parser)) goto err;
         if (
             underlying_type->tag == TREDIT_NODE_TAG_ARRAY &&
-            underlying_type->len >= 0 &&
-            node->u.children.len != underlying_type->len
+            underlying_type->params.u.a.len >= 0 &&
+            node->u.children.len != underlying_type->params.u.a.len
         ) {
             lexer_info(stderr, lexer);
             fprintf(stderr, "Expected %i array elements, got %i\n",
-                underlying_type->len,
+                underlying_type->params.u.a.len,
                 node->u.children.len);
             goto err;
         }
@@ -819,7 +885,7 @@ static int _parser_get_node(
             lexer_info(stderr, lexer);
             fprintf(stderr, "Parsing a union...\n");
         }
-        node = tredit_node_create(TREDIT_NODE_TAG_UNION, type);
+        node = tredit_node_create(TREDIT_NODE_TAG_UNION);
         if (!node) goto err;
         if (_parser_next(parser)) goto err;
         /* Parse tag & child */
@@ -853,23 +919,9 @@ static int _parser_get_node(
         }
         if (_parser_expect_char(parser, '}')) goto err;
         if (_parser_next(parser)) goto err;
-    } else if (underlying_type->bit) {
-        /* Parse a "bit" boolean */
-        bool value;
-        if (lexer_token_equals_char(lexer, '1')) value = true;
-        else if (lexer_token_equals_char(lexer, '0')) value = false;
-        else {
-            lexer_info(stderr, lexer);
-            fprintf(stderr, "Expected '0' or '1' for a \"bit\" boolean\n");
-            goto err;
-        }
-        node = tredit_node_create(TREDIT_NODE_TAG_BOOLEAN, type);
-        if (!node) goto err;
-        node->u.b = value;
-        if (_parser_next(parser)) goto err;
     } else if (lexer->token_type == LEXER_TOKEN_TYPE_STRING) {
         /* Parse a string */
-        node = tredit_node_create(TREDIT_NODE_TAG_STRING, type);
+        node = tredit_node_create(TREDIT_NODE_TAG_STRING);
         if (!node) goto err;
         const char *value;
         if (_parser_get_string(parser, &value)) goto err;
@@ -878,31 +930,27 @@ static int _parser_get_node(
     } else if (lexer_token_equals(lexer, "true") || lexer_token_equals(lexer, "false")) {
         /* Parse a boolean */
         bool value = lexer_token_equals(lexer, "true");
-        node = tredit_node_create(TREDIT_NODE_TAG_BOOLEAN, type);
+        node = tredit_node_create(TREDIT_NODE_TAG_BOOLEAN);
         if (!node) goto err;
         node->u.b = value;
         if (_parser_next(parser)) goto err;
     } else if (lexer->token_type == LEXER_TOKEN_TYPE_INTEGER) {
         /* Parse an integer */
-        node = tredit_node_create(TREDIT_NODE_TAG_INTEGER, type);
-        if (!node) goto err;
-        node->u.i = lexer->token_value;
-        if (underlying_type->tag == TREDIT_NODE_TAG_INTEGER) {
-            if (underlying_type->min > INT_MIN && node->u.i < underlying_type->min) {
-                _validation_failure(parser, node);
-                fprintf(stderr, "Value below minimum: %i < %i\n",
-                    node->u.i,
-                    underlying_type->min);
-                goto err;
-            }
-            if (underlying_type->max < INT_MAX && node->u.i > underlying_type->max) {
-                _validation_failure(parser, node);
-                fprintf(stderr, "Value above maximum: %i > %i\n",
-                    node->u.i,
-                    underlying_type->max);
-                goto err;
-            }
+        int value = lexer->token_value;
+        int min = tredit_params_get_min(&underlying_type->params);
+        int max = tredit_params_get_max(&underlying_type->params);
+        if (value < min) {
+            lexer_info(stderr, lexer);
+            fprintf(stderr, "Node value %i is below minimum: %i\n", value, min);
+            goto err;
+        } else if (value > max) {
+            lexer_info(stderr, lexer);
+            fprintf(stderr, "Node value %i is below maximum: %i\n", value, max);
+            goto err;
         }
+        node = tredit_node_create(TREDIT_NODE_TAG_INTEGER);
+        if (!node) goto err;
+        node->u.i = value;
         if (_parser_next(parser)) goto err;
     } else if (lexer_token_equals(lexer, "default")) {
         /* Create a default node */
@@ -920,6 +968,11 @@ static int _parser_get_node(
             tredit_type_tag(underlying_type));
         goto err;
     }
+
+    if (!tredit_node_singleton(node)) {
+        node->params = underlying_type->params;
+    }
+
     *node_ptr = node;
     *weakref_ptr = NULL;
     if (parser->verbose) {
@@ -958,7 +1011,7 @@ int parser_parse(struct parser *parser) {
             struct tredit_type *type = NULL;
             struct tredit_node *node = NULL;
             if (_parser_get_name(parser, &name)) return 1;
-            if (ptr_map_has(&parser->nodes, name)) {
+            if (ptr_map_has(&parser->node_defs, name)) {
                 lexer_info(stderr, lexer);
                 fprintf(stderr, "Redefinition of node '%s'\n",
                     name);
@@ -972,12 +1025,21 @@ int parser_parse(struct parser *parser) {
                 struct parser_weakref *weakref;
                 if (_parser_get_node(parser, type, &node, &weakref)) goto node_err;
                 if (weakref) {
-                    if (ptr_map_set(&parser->nodes, name, &tredit_node_placeholder)) goto node_err;
-                    weakref->node_ptr = (struct tredit_node **)&ptr_map_get_entry(&parser->nodes, name)->value;
+                    node = &tredit_node_undefined;
                 } else {
-                    if (ptr_map_set(&parser->nodes, name, node)) goto node_err;
                     node->ownership.ownership_type = TREDIT_OWNERSHIP_TYPE_TOPLEVEL;
                     node->ownership.u.name = name;
+                }
+                struct parser_node_def *def = malloc(sizeof *def);
+                if (!def) {
+                    perror(__func__);
+                    goto node_err;
+                }
+                def->node = node;
+                def->type = type;
+                if (ptr_map_set(&parser->node_defs, name, def)) goto node_err;
+                if (weakref) {
+                    weakref->node_ptr = (struct tredit_node **)&ptr_map_get_entry(&parser->node_defs, name)->value;
                 }
             }
             if (parser->verbose) {
@@ -1006,7 +1068,7 @@ int parser_parse(struct parser *parser) {
         for (int j = 0; j < weakref->parts.len; j++) {
             struct parser_weakref_part *part = weakref->parts.elems[j];
             struct tredit_node *node;
-            if (_lookup_weakref(&parser->nodes, weakref, &node)) return 1;
+            if (_lookup_weakref(&parser->node_defs, weakref, &node)) return 1;
             *weakref->node_ptr = node;
         }
     }
@@ -1016,9 +1078,9 @@ int parser_parse(struct parser *parser) {
     ptr_array_clear(&parser->weakrefs);
 
     /* Verify no types left undefined */
-    for (int i = 0; i < parser->types.entries.len; i++) {
-        const char *name = ptr_map_get_name_i(&parser->types, i);
-        struct tredit_type *type = ptr_map_get_i(&parser->types, i);
+    for (int i = 0; i < parser->type_defs.entries.len; i++) {
+        const char *name = ptr_map_get_name_i(&parser->type_defs, i);
+        struct tredit_type *type = ptr_map_get_i(&parser->type_defs, i);
         if (type->tag == TREDIT_NODE_TAG_NEWTYPE) {
             fprintf(stderr, "Undefined type was referred to: %s\n", name);
             return 1;
@@ -1030,7 +1092,7 @@ int parser_parse(struct parser *parser) {
 
 
 void parser_print_types(FILE *file, struct parser *parser) {
-    struct ptr_map *types = &parser->types;
+    struct ptr_map *types = &parser->type_defs;
     for (int i = 0; i < types->entries.len; i++) {
         const char *name = ptr_map_get_name_i(types, i);
         struct tredit_type *type = ptr_map_get_i(types, i);
@@ -1042,21 +1104,21 @@ void parser_print_types(FILE *file, struct parser *parser) {
 
 
 void parser_print_nodes(FILE *file, struct parser *parser) {
-    struct ptr_map *nodes = &parser->nodes;
-    for (int i = 0; i < nodes->entries.len; i++) {
-        const char *name = ptr_map_get_name_i(nodes, i);
-        struct tredit_node *node = ptr_map_get_i(nodes, i);
+    struct ptr_map *node_defs = &parser->node_defs;
+    for (int i = 0; i < node_defs->entries.len; i++) {
+        const char *name = ptr_map_get_name_i(node_defs, i);
+        struct parser_node_def *def = ptr_map_get_i(node_defs, i);
         fprintf(file, "node %s ", name);
-        tredit_type_print(file, node->type, 0);
+        tredit_type_print(file, def->type, 0);
         fputc(' ', file);
-        tredit_node_print(file, node, 0);
+        tredit_node_print(file, def->node, 0);
         fputc('\n', file);
     }
 }
 
 
 void parser_print_hfile(FILE *file, struct parser *parser) {
-    struct ptr_map *types = &parser->types;
+    struct ptr_map *types = &parser->type_defs;
     for (int i = 0; i < types->entries.len; i++) {
         const char *name = ptr_map_get_name_i(types, i);
         struct tredit_type *type = ptr_map_get_i(types, i);

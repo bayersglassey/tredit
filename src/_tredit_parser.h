@@ -4,11 +4,17 @@
 /* This file is included for you by tredit.h */
 
 
+struct parser_node_def {
+    struct tredit_type *type;
+    struct tredit_node *node;
+};
+
+
 struct parser {
     bool verbose;
     struct lexer *lexer; /* weakref */
-    struct ptr_map types; /* struct tredit_type */
-    struct ptr_map nodes; /* struct tredit_node */
+    struct ptr_map type_defs; /* struct tredit_type */
+    struct ptr_map node_defs; /* struct parser_node_def */
     struct stringstore *stringstore; /* weakref */
     struct ptr_array weakrefs; /* struct parser_weakref */
 };

@@ -55,8 +55,7 @@ int tredit_node_walk(struct tredit_node *node, struct tredit_node *parent, int i
         case TREDIT_NODE_TAG_UNION: {
             struct tredit_node *subnode = node->u.u.child;
             const char *name = node->u.u.tag;
-            struct tredit_type *type = tredit_type_deref(node->type);
-            int i = type? ptr_map_indexof(&type->u.fields, name): 0;
+            int i = -1;
             _CALL(tredit_node_walk(subnode, node, i, name, depth + 1, func, data))
         } break;
         default: break;

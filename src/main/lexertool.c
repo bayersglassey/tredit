@@ -16,7 +16,6 @@ static void print_help(FILE *file) {
         "Options:\n"
         "   -h   --help           Shows this message\n"
         "   -v   --verbose        Verbose mode (log to stderr)\n"
-        "   -vv                   Verbose mode (log to stdout)\n"
     );
 }
 
@@ -26,13 +25,14 @@ static int parse(const char *buf, FILE *logfile) {
     lexer_init(lexer, buf, logfile);
 
     while (!lexer_done(lexer)) {
-        if (lexer_next(lexer)) {
-            fprintf(stderr, "Lexer error at row %i, col %i\n",
-                lexer->row + 1, lexer->col + 1);
-            return 1;
-        }
+        if (lexer_next(lexer)) break;
     }
 
+    if (lexer_error(lexer)) {
+        fprintf(stderr, "Lexer error at row %i, col %i\n",
+            lexer->row + 1, lexer->col + 1);
+        return 1;
+    }
     return 0;
 }
 
@@ -48,8 +48,6 @@ int main(int n_args, char **args) {
             return 0;
         } else if (!strcmp(arg, "-v") || !strcmp(arg, "--verbose")) {
             logfile = stderr;
-        } else if (!strcmp(arg, "-vv")) {
-            logfile = stdout;
         } else if (!strcmp(arg, "--")) {
             arg_i++;
             break;

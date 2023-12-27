@@ -39,6 +39,7 @@ struct lexer {
 
 
 void lexer_init(struct lexer *lexer, const char *buf, FILE *logfile);
+bool lexer_error(struct lexer *lexer);
 bool lexer_done(struct lexer *lexer);
 bool lexer_token_equals(struct lexer *lexer, const char *expected);
 bool lexer_token_equals_char(struct lexer *lexer, char expected);

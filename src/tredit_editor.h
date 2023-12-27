@@ -4,6 +4,6 @@
 #include "tredit.h"
 
 
-int tredit_editor(struct tredit_node *root_node, struct ptr_map *types, FILE *infile, FILE *outfile);
+int tredit_editor(struct parser_node_def *root_node_def, FILE *infile, FILE *outfile);
 
 #endif
